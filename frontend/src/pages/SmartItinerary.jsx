@@ -1,20 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
-import { useTheme } from '../ThemeContext';
+import { ArrowLeft, ExternalLink } from 'lucide-react';
 import ItineraryView from '../components/ItineraryView';
 import AppBar from '../components/AppBar';
+import Logo from '../components/Logo';
 import SaveShareButtons from '../components/SaveShareButtons';
+import { buildGoogleMapsUrl } from '../utils/mapsExport';
 
 const SmartItinerary = () => {
   const { state } = useLocation();
   const navigate = useNavigate();
-  const { dark } = useTheme();
 
-  // Set once the trip is saved, so further saves update the same trip.
   const [saved, setSaved] = useState({ id: state?.tripId ?? null, title: state?.title ?? null });
 
-  // Make sure the state is intact before displaying
   useEffect(() => {
     if (!state || !Array.isArray(state.itinerary) || state.itinerary.length === 0) {
       navigate('/plan', { replace: true });
@@ -33,8 +31,9 @@ const SmartItinerary = () => {
     settings = {},
   } = state || {};
 
+  const googleMapsUrl = useMemo(() => buildGoogleMapsUrl(locations, mode), [locations, mode]);
+
   const handleBackToRoute = () => {
-    // Navigate back to Result page preserving optimized route context
     navigate('/result', {
       state: {
         locations,
@@ -47,7 +46,7 @@ const SmartItinerary = () => {
         settings,
         tripId: saved.id,
         title: saved.title,
-      }
+      },
     });
   };
 
@@ -57,18 +56,47 @@ const SmartItinerary = () => {
     <div className="page-shell">
       <AppBar
         left={(
-          <button type="button" className="btn btn-ghost btn-sm" onClick={handleBackToRoute}>
-            <ArrowLeft size={16} /> <span className="hide-mobile">Back to route</span>
-          </button>
+          <>
+            <Logo to="/plan" />
+            <span className="nav-divider" aria-hidden="true" />
+            <button type="button" className="btn btn-ghost btn-sm" onClick={handleBackToRoute}>
+              <ArrowLeft size={15} strokeWidth={1.75} />
+              <span className="hide-mobile">Back to route</span>
+            </button>
+          </>
         )}
-        center={<h1 className="appbar-title truncate">{saved.title || 'Smart itinerary'}</h1>}
         right={(
-          <SaveShareButtons
-            tripId={saved.id}
-            defaultTitle={`${locations[0].name} trip`}
-            onSaved={setSaved}
-            getSnapshot={() => ({ locations, totalDistanceKm, mode, matrix, durationMatrix, estimatedMatrix, routeGeometry, itinerary, settings })}
-          />
+          <>
+            {googleMapsUrl && (
+              <a
+                href={googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-ghost btn-sm"
+                style={{ textDecoration: 'none' }}
+                title="Open directions in Google Maps"
+              >
+                <ExternalLink size={14} strokeWidth={1.75} />
+                <span className="hide-mobile">Maps</span>
+              </a>
+            )}
+            <SaveShareButtons
+              tripId={saved.id}
+              defaultTitle={`${locations[0].name} trip`}
+              onSaved={setSaved}
+              getSnapshot={() => ({
+                locations,
+                totalDistanceKm,
+                mode,
+                matrix,
+                durationMatrix,
+                estimatedMatrix,
+                routeGeometry,
+                itinerary,
+                settings,
+              })}
+            />
+          </>
         )}
       />
 
@@ -79,7 +107,8 @@ const SmartItinerary = () => {
         durationMatrix={durationMatrix}
         routeGeometry={routeGeometry}
         totalDistanceKm={totalDistanceKm}
-        dark={dark}
+        title={saved.title || 'Day-by-Day Schedule'}
+        subtitle={mode === 'oneway' ? 'One-way itinerary' : 'Round-trip itinerary'}
       />
     </div>
   );

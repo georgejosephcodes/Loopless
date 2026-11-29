@@ -1,0 +1,98 @@
+const baseURL = import.meta.env.VITE_API_URL || '';
+
+/**
+ * Streams LangGraph agent progress from POST /api/ai-plan (SSE).
+ * Also handles plain JSON fallback responses gracefully.
+ */
+export async function streamAIPlan(prompt, { onStep, signal } = {}) {
+  const res = await fetch(`${baseURL}/api/ai-plan`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt }),
+    signal,
+  });
+
+  if (!res.ok) {
+    let errMsg = 'Could not generate trip plan. Try again.';
+    try {
+      const json = await res.json();
+      if (json?.error) errMsg = json.error;
+    } catch {
+      // Ignore parse error.
+    }
+    throw new Error(errMsg);
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    const data = await res.json();
+    return {
+      places: data.places || [],
+      validStops: data.validStops || data.places || [],
+      distanceMatrix: data.distanceMatrix || [],
+      durationMatrix: data.durationMatrix || [],
+      estimatedMatrix: data.estimatedMatrix || [],
+      orderedIndices: data.orderedIndices || [],
+      intent: data.intent || null,
+    };
+  }
+
+  if (!res.body) {
+    throw new Error('Streaming response is not supported in this browser.');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalData = null;
+
+  const processLineBlock = (block) => {
+    const lines = block.split('\n');
+    for (const line of lines) {
+      if (!line.startsWith('data:')) continue;
+      const raw = line.slice(5).trim();
+      if (!raw) continue;
+      let evt;
+      try {
+        evt = JSON.parse(raw);
+      } catch {
+        continue;
+      }
+
+      if (evt.status === 'error' || evt.step === 0) {
+        throw new Error(evt.label || 'Could not find stops for this trip.');
+      }
+
+      if (evt.step === 99 && evt.status === 'done') {
+        finalData = evt.data || {};
+      } else if (typeof evt.step === 'number') {
+        onStep?.(evt);
+      }
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    let boundary = buffer.indexOf('\n\n');
+    while (boundary !== -1) {
+      const block = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      processLineBlock(block);
+      boundary = buffer.indexOf('\n\n');
+    }
+  }
+
+  if (buffer.trim()) {
+    processLineBlock(buffer);
+  }
+
+  if (!finalData) {
+    throw new Error('Trip planning stream ended before returning results.');
+  }
+
+  return finalData;
+}
+

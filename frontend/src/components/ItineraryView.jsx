@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Sparkles, Clock, ChevronDown, ChevronUp, Flag, Car, BedDouble, Info } from 'lucide-react';
+import { Clock, ChevronDown, ChevronUp, Flag, Car, BedDouble, Info, X } from 'lucide-react';
 import RouteMap from './Map';
 import StatTile from './StatTile';
+import WorkspaceDock from './WorkspaceDock';
 import { pinFor, RETURN_PIN } from '../constants/pins';
 import './ItineraryView.css';
 
@@ -15,37 +16,51 @@ const formatDuration = (mins) => {
 };
 
 /**
- * Map + day-by-day timeline. Purely presentational: shared by the live
- * SmartItinerary page and the public read-only SharedTrip page.
+ * Interactive Map + Day-by-Day Schedule Timeline.
+ * Shared by SmartItinerary (authenticated) and SharedTrip (public).
  */
-const ItineraryView = ({ itinerary = [], locations = [], mode = 'roundtrip', durationMatrix = [], routeGeometry = [], totalDistanceKm = 0, dark }) => {
-  // ── Interaction State ──
+const ItineraryView = ({
+  itinerary = [],
+  locations = [],
+  mode = 'roundtrip',
+  durationMatrix = [],
+  routeGeometry = [],
+  totalDistanceKm = 0,
+  title,
+  subtitle,
+}) => {
   const [selectedIdx, setSelectedIdx] = useState(null);
-  const [notesOpen, setNotesOpen] = useState(true);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [dockCollapsed, setDockCollapsed] = useState(false);
 
-  // ── Data Processing: Add Return Trip (round trip only — a one-way route
-  // ends at its last stop, no synthetic return leg) ──
   const extendedItinerary = useMemo(() => {
     if (!Array.isArray(itinerary) || itinerary.length === 0 || !locations.length) return [];
 
-    // 1. Shallow copy standard stops and apply global Index
-    const result = itinerary.map((stop, idx) => ({ ...stop, globalIndex: idx }));
+    // Map each non-spillover row to its corresponding location index so map pins sync accurately.
+    const result = [];
+    let stopCursor = 0;
+    for (const stop of itinerary) {
+      const isSpillover = stop.isTravelDay || stop.isStayDay;
+      const mappedIdx = isSpillover
+        ? Math.max(0, stopCursor - 1)
+        : Math.min(stopCursor, locations.length - 1);
+      if (!isSpillover) stopCursor += 1;
+      result.push({ ...stop, globalIndex: mappedIdx });
+    }
 
     if (mode === 'oneway') return result;
 
     const lastStop = result[result.length - 1];
     const startLoc = locations[0];
 
-    // 2. Calculate return drive time using durationMatrix
     let retMins = 0;
     if (durationMatrix.length > 0) {
       const lastLoc = locations[locations.length - 1];
       const rawVal = durationMatrix[lastLoc.originalIdx]?.[startLoc.originalIdx] || 0;
-      retMins = Math.round(rawVal / 60); // assuming seconds
+      retMins = Math.round(rawVal / 60);
     }
 
-    // 3. Compute arrival time at the start location
-    let returnArrival = "";
+    let returnArrival = '';
     let returnDay = lastStop.day;
     if (lastStop.departure) {
       const [h, m] = lastStop.departure.split(':').map(Number);
@@ -53,13 +68,11 @@ const ItineraryView = ({ itinerary = [], locations = [], mode = 'roundtrip', dur
       const newH = Math.floor(totalMins / 60) % 24;
       const newM = totalMins % 60;
 
-      // Roll over to the next day if midnight is crossed
       if (totalMins >= 24 * 60) returnDay += 1;
 
       returnArrival = `${String(newH).padStart(2, '0')}:${String(newM).padStart(2, '0')}`;
     }
 
-    // 4. Append the Return Stop
     result.push({
       day: returnDay,
       arrival: returnArrival,
@@ -74,7 +87,6 @@ const ItineraryView = ({ itinerary = [], locations = [], mode = 'roundtrip', dur
     return result;
   }, [itinerary, locations, durationMatrix, mode]);
 
-  // Group the extended itinerary by days
   const groupedItinerary = useMemo(() => {
     const byDay = new Map();
     extendedItinerary.forEach((stop) => {
@@ -87,14 +99,12 @@ const ItineraryView = ({ itinerary = [], locations = [], mode = 'roundtrip', dur
       .map(([day, stops]) => ({ day, stops }));
   }, [extendedItinerary]);
 
-  // Initialize all days to expanded directly during the first render
   const [expandedDays, setExpandedDays] = useState(() => {
     if (!extendedItinerary || extendedItinerary.length === 0) return {};
     const days = [...new Set(extendedItinerary.map((s) => s.day))];
     return Object.fromEntries(days.map((d) => [d, true]));
   });
 
-  // Calculate totals based on the complete looped route
   const itineraryTotals = useMemo(() => {
     if (!extendedItinerary.length) return null;
     const totalTravelMinutes = extendedItinerary.reduce((sum, s) => sum + (s.travelMinutes || 0), 0);
@@ -114,126 +124,178 @@ const ItineraryView = ({ itinerary = [], locations = [], mode = 'roundtrip', dur
   if (locations.length === 0 || itinerary.length === 0) return null;
 
   return (
-    <div className="split split-wide">
-      <div className="split-map">
+    <main className="workspace">
+      <div className="workspace-map">
         <RouteMap
           locations={locations}
-          dark={dark}
           routePath={locations}
           roadPath={routeGeometry}
           selectedIndex={selectedIdx}
+          onSelectStop={(idx) => setSelectedIdx((prev) => (prev === idx ? null : idx))}
+          dockCollapsed={dockCollapsed}
         />
         {selectedIdx !== null && (
-          <div className="map-hint glass">Click the same stop again to deselect</div>
-        )}
-      </div>
-
-      <div className="split-panel">
-        <h2 className="it-title"><Sparkles size={20} /> Your smart itinerary</h2>
-
-        <div className="card it-notes">
           <button
             type="button"
-            className="it-notes-head"
-            onClick={() => setNotesOpen((v) => !v)}
-            aria-expanded={notesOpen}
+            className="map-selection-pill"
+            onClick={() => setSelectedIdx(null)}
           >
-            <Info size={15} />
-            <span>How to read this</span>
-            {notesOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            <span>Stop {selectedIdx + 1} highlighted</span>
+            <X size={13} strokeWidth={2} />
           </button>
-          {notesOpen && (
-            <ul className="it-notes-list">
-              <li><strong>En route</strong> — a full day spent only driving, with no sightseeing that day.</li>
-              <li><strong>Staying at X</strong> — an extra day at that stop because the visit is longer than one day.</li>
-              <li><strong>0m</strong> next to a stop — no extra drive time from the previous stop.</li>
-              <li><strong>~ estimated</strong> — exact road distance wasn't available; this is a straight-line estimate.</li>
-            </ul>
-          )}
-        </div>
-
-        {itineraryTotals && (
-          <div className="card it-stats">
-            <StatTile label="Distance" value={`${Number(totalDistanceKm).toFixed(2)} km`} color="var(--success)" />
-            <StatTile label="Days" value={itineraryTotals.totalDays} color="var(--ai)" />
-            <StatTile label="Travel" value={formatDuration(itineraryTotals.totalTravelMinutes)} color="var(--info)" />
-            <StatTile label="Visiting" value={formatDuration(itineraryTotals.totalVisitMinutes)} color="var(--accent)" />
-            <StatTile label="Total" value={formatDuration(itineraryTotals.totalTripMinutes)} />
-          </div>
         )}
-
-        {groupedItinerary.map(({ day, stops }) => {
-          const isExpanded = expandedDays[day] !== false;
-          return (
-            <section key={day} className="card day-card">
-              <button type="button" className="day-head" onClick={() => toggleDay(day)} aria-expanded={isExpanded}>
-                <span className="day-badge">Day {day}</span>
-                <span className="day-count">{stops.length} {stops.length === 1 ? 'stop' : 'stops'}</span>
-                {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-              </button>
-
-              {isExpanded && (
-                <div className="day-body">
-                  {stops.map((stop, i) => {
-                    const isLast = i === stops.length - 1;
-                    const globalIdx = stop.globalIndex;
-                    const isSelected = !stop.isTravelDay && !stop.isStayDay && selectedIdx === globalIdx;
-                    const pin = stop.isReturn ? RETURN_PIN : pinFor(globalIdx);
-
-                    return (
-                      <div key={`${day}-${i}`}>
-                        <div
-                          className={`it-row${isSelected ? ' is-selected' : ''}${stop.isTravelDay ? ' it-row-travel' : ''}${stop.isStayDay ? ' it-row-travel' : ''}`}
-                          style={{ '--pin': pin.bg }}
-                          onClick={stop.isTravelDay || stop.isStayDay ? undefined : () => setSelectedIdx(selectedIdx === globalIdx ? null : globalIdx)}
-                        >
-                          <span className="it-time num">{stop.arrival || '—'}</span>
-                          <span className="tl-pin" style={{ background: pin.bg, color: pin.fg }}>
-                            {stop.isTravelDay ? <Car size={13} strokeWidth={2.5} /> : stop.isStayDay ? <BedDouble size={13} strokeWidth={2.5} /> : stop.isReturn ? <Flag size={13} strokeWidth={2.5} /> : globalIdx + 1}
-                          </span>
-                          <div className="it-info">
-                            <div className="it-place">{stop.place}</div>
-                            <div
-                              className="it-sub"
-                              title={
-                                stop.isTravelDay
-                                  ? 'A full day spent only driving, with no sightseeing today.'
-                                  : stop.isStayDay
-                                  ? 'An extra day at this stop because the visit is longer than one day.'
-                                  : undefined
-                              }
-                            >
-                              {stop.isTravelDay
-                                ? `En route · ${formatDuration(stop.travelMinutes)} driving today${stop.estimatedTravel ? ' (~ estimated)' : ''}`
-                                : stop.isStayDay
-                                ? 'Staying here'
-                                : stop.isReturn ? 'Trip complete' : `Stay ${stop.stayMinutes} min · departs ${stop.departure}`}
-                            </div>
-                          </div>
-                        </div>
-
-                        {!isLast && (
-                          <div className="drive-chip">
-                            <span className="drive-line" />
-                            <Clock size={12} />
-                            {formatDuration(stops[i + 1].travelMinutes)} drive
-                            {stops[i + 1].estimatedTravel && (
-                              <span title="Real road distance wasn't available for this leg; using a straight-line estimate.">
-                                {' '}(~ estimated)
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          );
-        })}
       </div>
-    </div>
+
+      <WorkspaceDock
+        wide
+        collapsed={dockCollapsed}
+        onToggleCollapse={() => setDockCollapsed((c) => !c)}
+        reopenLabel="Schedule"
+      >
+        {({ collapseButton }) => (
+          <>
+            <div className="dock-header">
+              <div className="dock-header-row">
+                <h1 className="dock-title truncate">{title || 'Schedule'}</h1>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setNotesOpen((v) => !v)}
+                    aria-expanded={notesOpen}
+                  >
+                    <Info size={14} strokeWidth={1.75} />
+                    <span>Legend</span>
+                  </button>
+                  {collapseButton}
+                </div>
+              </div>
+              {subtitle && <p className="dock-sub">{subtitle}</p>}
+            </div>
+
+            {notesOpen && (
+              <div className="it-notes">
+                <ul className="it-notes-list">
+                  <li><strong>En route</strong> — full day spent driving with no sightseeing stops</li>
+                  <li><strong>Staying here</strong> — extra day at a multi-day stop</li>
+                  <li><strong>0m drive</strong> — consecutive stops in the same area</li>
+                  <li><strong>~ estimated</strong> — straight-line estimate where road data was unavailable</li>
+                </ul>
+              </div>
+            )}
+
+            {itineraryTotals && (
+              <div className="it-stats">
+                <StatTile label="Dist." value={`${Number(totalDistanceKm).toFixed(1)}km`} color="var(--accent-ink)" />
+                <StatTile label="Days" value={itineraryTotals.totalDays} color="var(--origin-ink)" />
+                <StatTile label="Drive" value={formatDuration(itineraryTotals.totalTravelMinutes)} color="var(--sky-ink)" />
+                <StatTile label="Visit" value={formatDuration(itineraryTotals.totalVisitMinutes)} color="var(--teal-ink)" />
+                <StatTile label="Total" value={formatDuration(itineraryTotals.totalTripMinutes)} />
+              </div>
+            )}
+
+            <div className="dock-scroll">
+              <div className="it-days">
+                {groupedItinerary.map(({ day, stops }) => {
+                  const isExpanded = expandedDays[day] !== false;
+                  return (
+                    <section key={day} className="day-section">
+                      <button
+                        type="button"
+                        className="day-head"
+                        onClick={() => toggleDay(day)}
+                        aria-expanded={isExpanded}
+                      >
+                        <span className="day-badge">Day {day}</span>
+                        <span className="day-count num">
+                          {stops.length} {stops.length === 1 ? 'entry' : 'entries'}
+                        </span>
+                        {isExpanded ? <ChevronUp size={15} strokeWidth={1.75} /> : <ChevronDown size={15} strokeWidth={1.75} />}
+                      </button>
+
+                      {isExpanded && (
+                        <div className="day-body">
+                          {stops.map((stop, i) => {
+                            const isLast = i === stops.length - 1;
+                            const globalIdx = stop.globalIndex;
+                            const isReadonlyRow = stop.isTravelDay || stop.isStayDay;
+                            const isSelected = !isReadonlyRow && selectedIdx === globalIdx;
+                            const pin = stop.isReturn ? RETURN_PIN : pinFor(globalIdx);
+
+                            const rowContent = (
+                              <>
+                                <span className="it-time num">{stop.arrival || '—'}</span>
+                                <span className="it-pin" style={{ background: pin.bg, color: pin.fg }}>
+                                  {stop.isTravelDay ? (
+                                    <Car size={12} strokeWidth={1.75} />
+                                  ) : stop.isStayDay ? (
+                                    <BedDouble size={12} strokeWidth={1.75} />
+                                  ) : stop.isReturn ? (
+                                    <Flag size={12} strokeWidth={1.75} />
+                                  ) : (
+                                    globalIdx + 1
+                                  )}
+                                </span>
+                                <div className="it-info">
+                                  <div className="it-place">{stop.place}</div>
+                                  <div className="it-sub">
+                                    {stop.isTravelDay
+                                      ? `En route · ${formatDuration(stop.travelMinutes)} driving today${stop.estimatedTravel ? ' (~ estimated)' : ''}`
+                                      : stop.isStayDay
+                                        ? 'Staying here'
+                                        : stop.isReturn
+                                          ? 'Return to origin'
+                                          : `Stay ${stop.stayMinutes} min · departs ${stop.departure}`}
+                                  </div>
+                                </div>
+                              </>
+                            );
+
+                            return (
+                              <div key={`${day}-${i}`}>
+                                {isReadonlyRow ? (
+                                  <div className="it-row it-row-travel">{rowContent}</div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className={`it-row${isSelected ? ' is-selected' : ''}`}
+                                    onClick={() => setSelectedIdx(selectedIdx === globalIdx ? null : globalIdx)}
+                                    aria-pressed={isSelected}
+                                  >
+                                    {rowContent}
+                                  </button>
+                                )}
+
+                                {!isLast && (
+                                  <div className="drive-chip">
+                                    <span className="drive-line" aria-hidden="true" />
+                                    <Clock size={11} strokeWidth={1.75} aria-hidden="true" />
+                                    <span className="num">{formatDuration(stops[i + 1].travelMinutes)}</span>
+                                    <span>drive</span>
+                                    {stops[i + 1].estimatedTravel && (
+                                      <span
+                                        className="badge badge-amber"
+                                        title="Road distance unavailable for this leg; straight-line estimate used"
+                                      >
+                                        ~ est.
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+      </WorkspaceDock>
+    </main>
   );
 };
 

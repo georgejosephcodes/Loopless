@@ -1,18 +1,17 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bookmark, Share2 } from 'lucide-react';
+import { Bookmark, Share2, Check } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { useAuth } from '../AuthContext';
+import { useAuth } from '@clerk/react';
 import Modal from './Modal';
-import api, { errorMessage } from '../lib/api';
+import { useApi, errorMessage } from '../lib/api';
 
 /**
- * Save / Share controls for the trip pages.
- * `getSnapshot()` builds the payload lazily so the parent stays the owner of trip state.
- * `onSaved({ id, title })` lets the parent remember the trip id so later saves update it.
+ * Save / Share controls for Route & Itinerary screens.
  */
 const SaveShareButtons = ({ getSnapshot, tripId, defaultTitle, onSaved }) => {
-  const { user } = useAuth();
+  const { isSignedIn } = useAuth();
+  const api = useApi();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -21,13 +20,12 @@ const SaveShareButtons = ({ getSnapshot, tripId, defaultTitle, onSaved }) => {
   const [busy, setBusy] = useState(false);
 
   const requireLogin = () => {
-    if (user) return true;
-    toast('Log in to save and share trips');
-    navigate('/', { state: { from: location.pathname, resumeState: location.state } });
+    if (isSignedIn) return true;
+    toast('Sign in to save and share trips');
+    navigate('/sign-in', { state: { from: location.pathname, resumeState: location.state } });
     return false;
   };
 
-  // Creates the trip, or updates it when it was already saved. Returns the trip id.
   const persist = async (newTitle) => {
     const snapshot = getSnapshot();
     const { data } = tripId
@@ -42,7 +40,7 @@ const SaveShareButtons = ({ getSnapshot, tripId, defaultTitle, onSaved }) => {
     const url = `${window.location.origin}/shared/${data.shareToken}`;
     try {
       await navigator.clipboard.writeText(url);
-      toast.success('Share link copied');
+      toast.success('Public link copied to clipboard');
     } catch {
       toast(url, { duration: 8000 });
     }
@@ -96,25 +94,50 @@ const SaveShareButtons = ({ getSnapshot, tripId, defaultTitle, onSaved }) => {
 
   return (
     <>
-      <button type="button" className="btn btn-secondary btn-sm" onClick={onSaveClick} disabled={busy} title="Save trip">
-        <Bookmark size={15} /> <span className="hide-mobile">{tripId ? 'Update' : 'Save'}</span>
+      <button
+        type="button"
+        className="btn btn-secondary btn-sm"
+        onClick={onSaveClick}
+        disabled={busy}
+        title={tripId ? 'Update saved trip' : 'Save trip'}
+      >
+        {tripId ? <Check size={15} strokeWidth={2} /> : <Bookmark size={15} strokeWidth={1.75} />}
+        <span className="hide-mobile">{tripId ? 'Update' : 'Save'}</span>
       </button>
-      <button type="button" className="btn btn-primary btn-sm" onClick={onShareClick} disabled={busy} title="Copy a public link to this trip">
-        <Share2 size={15} /> <span className="hide-mobile">Share</span>
+      <button
+        type="button"
+        className="btn btn-accent btn-sm"
+        onClick={onShareClick}
+        disabled={busy}
+        title="Copy a public link to this trip"
+      >
+        <Share2 size={15} strokeWidth={1.75} />
+        <span className="hide-mobile">Share</span>
       </button>
 
       {modal && (
         <Modal
-          title={modal === 'share' ? 'Save trip to share it' : 'Save trip'}
-          description={modal === 'share' ? 'Name your trip. We will copy a public link to your clipboard.' : 'Give your trip a name so you can find it later.'}
+          title={modal === 'share' ? 'Save & share trip' : 'Save trip'}
+          description={
+            modal === 'share'
+              ? 'Name this trip to generate and copy a read-only public link.'
+              : 'Name this trip so you can reopen or edit it later.'
+          }
           onClose={() => setModal(null)}
           busy={busy}
           actions={(
             <>
-              <button type="button" className="btn btn-secondary" onClick={() => setModal(null)} disabled={busy}>Cancel</button>
-              <button type="submit" form="save-trip-form" className="btn btn-primary" disabled={busy || !title.trim()}>
+              <button type="button" className="btn btn-secondary" onClick={() => setModal(null)} disabled={busy}>
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="save-trip-form"
+                className="btn btn-accent"
+                disabled={busy || !title.trim()}
+              >
                 {busy && <span className="spinner" />}
-                {busy ? 'Saving…' : modal === 'share' ? 'Save & copy link' : 'Save'}
+                {busy ? 'Saving…' : modal === 'share' ? 'Save & copy link' : 'Save trip'}
               </button>
             </>
           )}
@@ -122,7 +145,15 @@ const SaveShareButtons = ({ getSnapshot, tripId, defaultTitle, onSaved }) => {
           <form id="save-trip-form" onSubmit={onConfirm}>
             <label className="field">
               <span className="field-label">Trip name</span>
-              <input className="input" autoFocus value={title} maxLength={120} required placeholder="Weekend in Goa" onChange={(e) => setTitle(e.target.value)} />
+              <input
+                className="input"
+                autoFocus
+                value={title}
+                maxLength={120}
+                required
+                placeholder="Weekend in Kochi…"
+                onChange={(e) => setTitle(e.target.value)}
+              />
             </label>
           </form>
         </Modal>

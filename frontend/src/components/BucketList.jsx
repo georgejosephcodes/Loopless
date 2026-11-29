@@ -1,153 +1,449 @@
-import React, { useRef } from 'react';
-import { Trash2, Zap, GripVertical, Navigation, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import {
+  Route,
+  GripVertical,
+  Radar,
+  Waypoints,
+  MapPinPlus,
+  Locate,
+  ChevronRight,
+  ChevronUp,
+  ChevronDown,
+  X,
+} from 'lucide-react';
+import SearchBar from './SearchBar';
 import { pinFor } from '../constants/pins';
+import './BucketList.css';
 
 const MAX_STOPS = 15;
 
-function ListItem({ item, index, count, onRemove, onDragStart, onDragOver, onDrop, isDragging, mode }) {
+function ListItem({
+  item,
+  index,
+  count,
+  isLast,
+  isSelected,
+  isRemoving,
+  onSelect,
+  onRemove,
+  onMove,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
+  isDragging,
+  mode,
+}) {
   const pin = pinFor(index);
-  const roleLabel = mode === 'oneway'
-    ? (index === 0 ? 'Start point' : index === count - 1 ? 'End point' : null)
-    : (index === 0 ? 'Start & return point' : null);
+  const roleLabel =
+    mode === 'oneway'
+      ? index === 0
+        ? 'Origin'
+        : index === count - 1
+          ? 'Destination'
+          : null
+      : index === 0
+        ? 'Origin & return'
+        : null;
 
   return (
     <li
-      className={`bucket-item${isDragging ? ' is-dragging' : ''}`}
-      draggable
+      className={`bucket-item${isSelected ? ' is-selected' : ''}${isDragging ? ' is-dragging' : ''}${isRemoving ? ' is-removing' : ''}`}
+      draggable={!isRemoving}
       onDragStart={(e) => onDragStart(e, index)}
       onDragOver={(e) => onDragOver(e, index)}
       onDrop={(e) => onDrop(e, index)}
-      style={{ '--pin': pin.bg }}
+      onDragEnd={onDragEnd}
+      onClick={() => !isRemoving && onSelect?.(index)}
     >
-      <GripVertical size={15} className="bucket-grip" aria-hidden="true" />
-      <span className="bucket-pin" style={{ background: pin.bg, color: pin.fg }}>{index + 1}</span>
-      <div className="bucket-name">
-        <span className="truncate">{item.name}</span>
-        {roleLabel && <small>{roleLabel}</small>}
+      <div className="bucket-rail" aria-hidden="true">
+        <span className="bucket-pin" style={{ background: pin.bg, color: pin.fg }}>
+          {index + 1}
+        </span>
+        {!isLast && <span className="bucket-rail-line" />}
       </div>
-      <button type="button" className="icon-btn bucket-remove" onClick={() => onRemove(item.id)} aria-label={`Remove ${item.name}`} title="Remove">
-        <X size={15} />
-      </button>
+
+      <div className="bucket-body">
+        <button
+          type="button"
+          className="bucket-select-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!isRemoving) onSelect?.(index);
+          }}
+          aria-pressed={isSelected}
+        >
+          <span className="bucket-name">
+            <span className="bucket-name-text truncate">{item.name}</span>
+            {roleLabel && (
+              <span className={`bucket-role ${index === 0 ? 'is-origin' : 'is-dest'}`}>
+                {roleLabel}
+              </span>
+            )}
+            {(item.description || item.reason) && (
+              <span className="bucket-stop-desc">{item.description || item.reason}</span>
+            )}
+          </span>
+        </button>
+
+        <div className="bucket-row-actions">
+          <div className="bucket-move-group">
+            <button
+              type="button"
+              className="icon-btn icon-btn-sm"
+              disabled={index === 0}
+              onClick={(e) => {
+                e.stopPropagation();
+                onMove(index, index - 1);
+              }}
+              aria-label={`Move ${item.name} up`}
+              title="Move up"
+            >
+              <ChevronUp size={14} strokeWidth={2} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn icon-btn-sm"
+              disabled={index === count - 1}
+              onClick={(e) => {
+                e.stopPropagation();
+                onMove(index, index + 1);
+              }}
+              aria-label={`Move ${item.name} down`}
+              title="Move down"
+            >
+              <ChevronDown size={14} strokeWidth={2} />
+            </button>
+          </div>
+
+          <GripVertical size={15} strokeWidth={1.75} className="bucket-grip" aria-hidden="true" />
+
+          <button
+            type="button"
+            className="icon-btn icon-btn-sm bucket-remove"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemove(item.id);
+            }}
+            aria-label={`Remove ${item.name}`}
+            title="Remove stop"
+          >
+            <X size={15} strokeWidth={1.75} />
+          </button>
+        </div>
+      </div>
     </li>
   );
 }
 
+function LoopPreviewDiagram({ mode }) {
+  const isOneway = mode === 'oneway';
+
+  return (
+    <div className="route-diagram" aria-hidden="true">
+      <svg viewBox="0 0 320 92" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path
+          className={`hero-path${isOneway ? ' is-hidden' : ''}`}
+          d="M44 56 C78 16, 134 16, 168 34 C210 56, 248 22, 272 48 C294 72, 212 80, 152 74 C100 68, 62 74, 44 56 Z"
+          stroke="var(--accent)"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          className={`hero-path${!isOneway ? ' is-hidden' : ''}`}
+          d="M44 62 C86 22, 128 22, 160 44 C196 66, 236 66, 276 28"
+          stroke="var(--accent)"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+
+        <circle cx="44" cy={isOneway ? 62 : 56} r="12" fill="#FF6B4A" stroke="var(--surface)" strokeWidth="2.5" />
+        <text x="44" y={isOneway ? 66 : 60} textAnchor="middle" fontSize="11" fontWeight="700" fill="#0B0E14" fontFamily="var(--font-mono)">1</text>
+
+        <circle cx={isOneway ? 120 : 114} cy="26" r="11" fill="#4D8BFF" stroke="var(--surface)" strokeWidth="2.5" />
+        <text x={isOneway ? 120 : 114} y="30" textAnchor="middle" fontSize="11" fontWeight="700" fill="#08101E" fontFamily="var(--font-mono)">2</text>
+
+        <circle cx={isOneway ? 196 : 230} cy={isOneway ? 58 : 34} r="11" fill="#2DD4BF" stroke="var(--surface)" strokeWidth="2.5" />
+        <text x={isOneway ? 196 : 230} y={isOneway ? 62 : 38} textAnchor="middle" fontSize="11" fontWeight="700" fill="#061A17" fontFamily="var(--font-mono)">3</text>
+
+        <circle cx={isOneway ? 276 : 196} cy={isOneway ? 28 : 74} r="11" fill="#FBBF24" stroke="var(--surface)" strokeWidth="2.5" />
+        <text x={isOneway ? 276 : 196} y={isOneway ? 32 : 78} textAnchor="middle" fontSize="11" fontWeight="700" fill="#0B0E14" fontFamily="var(--font-mono)">4</text>
+      </svg>
+    </div>
+  );
+}
+
 const BucketList = ({
-  list, onRemove, onClearAll, onOptimize, onReorder, loading,
-  mode = 'roundtrip', setMode,
+  list,
+  selectedIdx,
+  onSelectStop,
+  onAddLocation,
+  onRemove,
+  onClearAll,
+  onOptimize,
+  onReorder,
+  onSuggestStops,
+  onDescribeTrip,
+  onAutofillNearby,
+  onDetectLocation,
+  locating,
+  loading,
+  mode = 'roundtrip',
+  setMode,
+  collapseButton,
 }) => {
   const count = list.length;
   const isFull = count >= MAX_STOPS;
   const canOptimize = count >= 2 && !loading;
 
   const dragIndex = useRef(null);
-  const dragOverIndex = useRef(null);
+  const [draggingIdx, setDraggingIdx] = useState(null);
+  const [removingIds, setRemovingIds] = useState(() => new Set());
+
+  const handleAnimatedRemove = (id) => {
+    setRemovingIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+    window.setTimeout(() => {
+      setRemovingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      onRemove(id);
+    }, 150);
+  };
+
+  const handleMove = (from, to) => {
+    if (to < 0 || to >= list.length || from === to || !onReorder) return;
+    const reordered = [...list];
+    const [moved] = reordered.splice(from, 1);
+    reordered.splice(to, 0, moved);
+    onReorder(reordered);
+  };
 
   const handleDragStart = (e, index) => {
     dragIndex.current = index;
+    setDraggingIdx(index);
     e.dataTransfer.effectAllowed = 'move';
   };
 
-  const handleDragOver = (e, index) => {
+  const handleDragOver = (e) => {
     e.preventDefault();
-    dragOverIndex.current = index;
   };
 
   const handleDrop = (e, index) => {
     e.preventDefault();
     if (dragIndex.current === null || dragIndex.current === index || !onReorder) return;
-
-    const reordered = [...list];
-    const [moved] = reordered.splice(dragIndex.current, 1);
-    reordered.splice(index, 0, moved);
-    onReorder(reordered);
+    handleMove(dragIndex.current, index);
     dragIndex.current = null;
-    dragOverIndex.current = null;
+    setDraggingIdx(null);
   };
+
+  const handleDragEnd = () => {
+    dragIndex.current = null;
+    setDraggingIdx(null);
+  };
+
+  const statusText =
+    count === 0
+      ? 'Pick at least 2 stops'
+      : count === 1
+        ? 'Add 1 more stop'
+        : `${count} stops · ${mode === 'oneway' ? 'One-way' : 'Round trip'}`;
 
   return (
     <div className="bucket">
-      <div className="bucket-head">
+      <div className="bucket-top">
         <div className="bucket-head-row">
-          <h2>Your trip</h2>
-          <div className="bucket-head-actions">
-            {count > 0 && (
-              <button type="button" className="icon-btn" style={{ width: 32, height: 32 }} onClick={onClearAll} title="Clear all stops" aria-label="Clear all stops">
-                <Trash2 size={16} />
-              </button>
-            )}
-            <span className={`badge num ${isFull ? '' : 'badge-accent'}`} style={isFull ? { background: 'var(--danger-soft)', color: 'var(--danger)' } : undefined}>
+          <div className="bucket-title-group">
+            <h1 className="dock-title">Route Studio</h1>
+            <span className={`badge num ${isFull ? 'badge-danger' : 'badge-accent'}`}>
               {count} / {MAX_STOPS}
             </span>
           </div>
+
+          <div className="bucket-head-actions">
+            {count > 0 && (
+              <button type="button" className="btn-inline-clear" onClick={onClearAll}>
+                Clear all
+              </button>
+            )}
+            {collapseButton}
+          </div>
         </div>
-        <div className="bucket-progress" role="progressbar" aria-valuemin={0} aria-valuemax={MAX_STOPS} aria-valuenow={count}>
-          <div style={{ width: `${(count / MAX_STOPS) * 100}%`, background: isFull ? 'var(--danger)' : 'var(--accent)' }} />
+
+        <SearchBar onAdd={onAddLocation} disabled={isFull} />
+
+        <div className="bucket-controls-row dock-collapsible">
+          {setMode && (
+            <div className="segmented" role="group" aria-label="Route mode">
+              <span
+                className="segmented-thumb"
+                aria-hidden="true"
+                style={{ transform: mode === 'oneway' ? 'translateX(100%)' : 'translateX(0)' }}
+              />
+              <button
+                type="button"
+                className={`segmented-btn${mode === 'roundtrip' ? ' is-active' : ''}`}
+                onClick={() => setMode('roundtrip')}
+                aria-pressed={mode === 'roundtrip'}
+              >
+                Round trip
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn${mode === 'oneway' ? ' is-active' : ''}`}
+                onClick={() => setMode('oneway')}
+                aria-pressed={mode === 'oneway'}
+              >
+                One-way
+              </button>
+            </div>
+          )}
+
+          {onSuggestStops && (
+            <button type="button" className="btn btn-teal btn-sm" onClick={onSuggestStops}>
+              <Waypoints size={14} strokeWidth={1.75} /> AI Suggest
+            </button>
+          )}
+        </div>
+
+        <div
+          className="bucket-progress"
+          role="progressbar"
+          aria-label="Stop capacity"
+          aria-valuemin={0}
+          aria-valuemax={MAX_STOPS}
+          aria-valuenow={count}
+        >
+          <div
+            className={`bucket-progress-bar${isFull ? ' is-full' : ''}`}
+            style={{ transform: `scaleX(${count / MAX_STOPS})` }}
+          />
         </div>
       </div>
 
-      {count >= 2 && setMode && (
-        <div className="bucket-mode" style={{ padding: '10px 16px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div className="option-list" style={{ display: 'flex', gap: 8 }}>
-            <button
-              type="button"
-              className={`chip${mode === 'roundtrip' ? ' is-active' : ''}`}
-              onClick={() => setMode('roundtrip')}
-            >
-              Round trip
-            </button>
-            <button
-              type="button"
-              className={`chip${mode === 'oneway' ? ' is-active' : ''}`}
-              onClick={() => setMode('oneway')}
-            >
-              One-way
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="bucket-scroll">
+      <div className="dock-scroll">
         {count === 0 ? (
-          <div className="empty-state">
-            <div className="empty-icon"><Navigation size={24} /></div>
-            <h3>No stops yet</h3>
-            <p>Search for a place or let AI suggest a plan. Add at least 2 stops to optimize.</p>
+          <div className="workbench-empty">
+            <LoopPreviewDiagram mode={mode} />
+
+            <div className="workbench-empty-copy">
+              <h2>
+                {mode === 'oneway'
+                  ? 'Plan your route start to end'
+                  : 'Plan one clean loop'}
+              </h2>
+              <p>
+                Search places above, describe a trip, or start near you.
+              </p>
+            </div>
+
+            <div className="starter-list">
+              {onDescribeTrip && (
+                <button type="button" className="starter-card" onClick={onDescribeTrip}>
+                  <span className="starter-icon starter-icon-accent">
+                    <MapPinPlus size={16} strokeWidth={1.75} />
+                  </span>
+                  <span className="starter-text">
+                    <strong>Describe a trip</strong>
+                    <small>e.g. 1-day cafes &amp; forts in Kochi</small>
+                  </span>
+                  <ChevronRight size={16} strokeWidth={1.75} style={{ color: 'var(--muted)' }} />
+                </button>
+              )}
+
+              {onDetectLocation && (
+                <button
+                  type="button"
+                  className="starter-card"
+                  onClick={onDetectLocation}
+                  disabled={locating}
+                >
+                  <span className="starter-icon starter-icon-teal">
+                    {locating ? <span className="spinner" /> : <Locate size={16} strokeWidth={1.75} />}
+                  </span>
+                  <span className="starter-text">
+                    <strong>Explore nearby</strong>
+                    <small>Find stops around your location</small>
+                  </span>
+                  <ChevronRight size={16} strokeWidth={1.75} style={{ color: 'var(--muted)' }} />
+                </button>
+              )}
+            </div>
           </div>
         ) : (
-          <ul className="bucket-list">
-            {list.map((item, index) => (
-              <ListItem
-                key={item.id}
-                item={item}
-                index={index}
-                count={count}
-                onRemove={onRemove}
-                onDragStart={handleDragStart}
-                onDragOver={handleDragOver}
-                onDrop={handleDrop}
-                isDragging={dragIndex.current === index}
-                mode={mode}
-              />
-            ))}
-          </ul>
-        )}
-        {count >= 2 && (
-          <p className="bucket-hint">
-            <GripVertical size={12} />
-            {mode === 'oneway'
-              ? ' Drag to reorder. The first stop is the start, the last is the end.'
-              : ' Drag to reorder. The first stop is where the loop starts and ends.'}
-          </p>
+          <>
+            <ul className="bucket-list">
+              {list.map((item, index) => (
+                <ListItem
+                  key={item.id}
+                  item={item}
+                  index={index}
+                  count={count}
+                  isLast={index === count - 1}
+                  isSelected={selectedIdx === index}
+                  isRemoving={removingIds.has(item.id)}
+                  onSelect={onSelectStop}
+                  onRemove={handleAnimatedRemove}
+                  onMove={handleMove}
+                  onDragStart={handleDragStart}
+                  onDragOver={handleDragOver}
+                  onDrop={handleDrop}
+                  onDragEnd={handleDragEnd}
+                  isDragging={draggingIdx === index}
+                  mode={mode}
+                />
+              ))}
+            </ul>
+
+            {count === 1 && onAutofillNearby && (
+              <div className="bucket-contextual">
+                <button type="button" className="starter-card" onClick={onAutofillNearby}>
+                  <span className="starter-icon starter-icon-teal">
+                    <Radar size={16} strokeWidth={1.75} />
+                  </span>
+                  <span className="starter-text">
+                    <strong>Find nearby stops</strong>
+                    <small className="truncate">Autofill around {list[0].name}</small>
+                  </span>
+                  <ChevronRight size={16} strokeWidth={1.75} style={{ color: 'var(--muted)' }} />
+                </button>
+              </div>
+            )}
+
+            {count >= 2 && (
+              <p className="bucket-hint">
+                <GripVertical size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span>
+                  {mode === 'oneway'
+                    ? 'Stop 1 is Origin and last stop is Destination · drag or use arrows to reorder'
+                    : 'Stop 1 is Origin & Return · drag or click a stop to highlight'}
+                </span>
+              </p>
+            )}
+          </>
         )}
       </div>
 
-      <div className="bucket-foot">
-        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={onOptimize} disabled={!canOptimize}>
-          {loading ? <span className="spinner" /> : <Zap size={18} />}
+      <div className="dock-footer">
+        <div className="bucket-foot-meta dock-collapsible">
+          <span className="num">{statusText}</span>
+        </div>
+        <button
+          type="button"
+          className="btn btn-accent btn-lg btn-block"
+          onClick={onOptimize}
+          disabled={!canOptimize}
+        >
+          {loading ? <span className="spinner" /> : <Route size={16} strokeWidth={1.75} />}
           {loading ? 'Optimizing…' : 'Optimize route'}
         </button>
-        {count < 2 && <p className="bucket-foot-hint">Add {2 - count} more {2 - count === 1 ? 'stop' : 'stops'} to optimize</p>}
       </div>
     </div>
   );

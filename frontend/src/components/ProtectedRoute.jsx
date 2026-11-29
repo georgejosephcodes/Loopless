@@ -8,7 +8,13 @@ const ProtectedRoute = ({ children }) => {
 
   if (!isLoaded) return <Splash />;
   if (!isSignedIn) {
-    return <Navigate to="/sign-in" replace state={{ from: location.pathname, resumeState: location.state }} />;
+    return (
+      <Navigate
+        to="/sign-in"
+        replace
+        state={{ from: location.pathname, resumeState: location.state }}
+      />
+    );
   }
   return children;
 };

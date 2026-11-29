@@ -1,31 +1,50 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
-/** Accessible dialog: Esc and scrim click close it, focus moves in on open and returns on close. */
+/**
+ * Accessible dialog with Esc/scrim dismissal, focus restore, and scroll containment.
+ */
 const Modal = ({ title, description, onClose, busy = false, size, children, actions }) => {
   const ref = useRef(null);
-  const latest = useRef({ onClose, busy });
+  const closeTimer = useRef(null);
+  const [closing, setClosing] = useState(false);
 
+  const requestClose = useCallback(() => {
+    if (busy || closing) return;
+    setClosing(true);
+    closeTimer.current = window.setTimeout(() => {
+      onClose();
+    }, 150);
+  }, [busy, closing, onClose]);
+
+  const latest = useRef({ requestClose, busy });
   useEffect(() => {
-    latest.current = { onClose, busy };
+    latest.current = { requestClose, busy };
   });
 
-  // Runs once: move focus in (unless a field already autofocused) and restore it on close.
   useEffect(() => {
     const previous = document.activeElement;
-    if (ref.current && !ref.current.contains(document.activeElement)) ref.current.focus();
+    if (ref.current && !ref.current.contains(document.activeElement)) {
+      ref.current.focus();
+    }
     const onKey = (e) => {
-      if (e.key === 'Escape' && !latest.current.busy) latest.current.onClose();
+      if (e.key === 'Escape' && !latest.current.busy) latest.current.requestClose();
     };
     document.addEventListener('keydown', onKey);
     return () => {
+      if (closeTimer.current) window.clearTimeout(closeTimer.current);
       document.removeEventListener('keydown', onKey);
       previous?.focus?.();
     };
   }, []);
 
   return (
-    <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+    <div
+      className={`scrim${closing ? ' is-closing' : ''}`}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) requestClose();
+      }}
+    >
       <div
         ref={ref}
         tabIndex={-1}
@@ -33,16 +52,21 @@ const Modal = ({ title, description, onClose, busy = false, size, children, acti
         aria-modal="true"
         aria-label={title}
         className={`modal${size === 'lg' ? ' modal-lg' : ''}`}
-        style={{ outline: 'none' }}
       >
         <div className="modal-head">
           <h2 className="modal-title">{title}</h2>
-          <button type="button" className="icon-btn" style={{ width: 32, height: 32, marginTop: -4 }} onClick={onClose} disabled={busy} aria-label="Close">
-            <X size={18} />
+          <button
+            type="button"
+            className="icon-btn icon-btn-sm"
+            onClick={requestClose}
+            disabled={busy}
+            aria-label="Close dialog"
+          >
+            <X size={16} strokeWidth={1.75} />
           </button>
         </div>
         {description && <p className="modal-desc">{description}</p>}
-        {children}
+        {children && <div className="modal-body">{children}</div>}
         {actions && <div className="modal-actions">{actions}</div>}
       </div>
     </div>

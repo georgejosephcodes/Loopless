@@ -1,13 +1,12 @@
-// Shared pin palette. `fg` is the numeral color that stays readable on `bg`.
+// Night Atlas high-contrast marker palette — all pins >= 5.5:1 contrast with dark ink.
 export const PINS = [
-  { bg: '#f59e0b', fg: '#1a1204' },
-  { bg: '#10b981', fg: '#ffffff' },
-  { bg: '#0ea5e9', fg: '#ffffff' },
-  { bg: '#8b5cf6', fg: '#ffffff' },
-  { bg: '#f43f5e', fg: '#ffffff' },
-  { bg: '#14b8a6', fg: '#ffffff' },
+  { bg: '#FF6B4A', fg: '#0B0E14' }, // Origin: Signal Vermilion
+  { bg: '#4D8BFF', fg: '#08101E' }, // Transit Cobalt
+  { bg: '#2DD4BF', fg: '#061A17' }, // Discovery Teal
+  { bg: '#FBBF24', fg: '#0B0E14' }, // Luminous Amber
+  { bg: '#38BDF8', fg: '#08101E' }, // Sky Cyan
 ];
 
-export const RETURN_PIN = { bg: '#f97316', fg: '#ffffff' };
+export const RETURN_PIN = { bg: '#F2F5F9', fg: '#0B0E14' };
 
 export const pinFor = (index) => PINS[index % PINS.length];

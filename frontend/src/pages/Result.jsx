@@ -1,34 +1,46 @@
 import React, { useMemo, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { ArrowLeft, Navigation, Sparkles } from 'lucide-react';
+import { ArrowLeft, CalendarClock, ExternalLink, X } from 'lucide-react';
 import RouteMap from '../components/Map';
 import AppBar from '../components/AppBar';
+import Logo from '../components/Logo';
 import Modal from '../components/Modal';
 import RouteStops from '../components/RouteStops';
 import StatTile from '../components/StatTile';
 import SaveShareButtons from '../components/SaveShareButtons';
-import { useTheme } from '../ThemeContext';
+import WorkspaceDock from '../components/WorkspaceDock';
 import { buildPathWithDistances } from '../utils/route';
+import { buildGoogleMapsUrl } from '../utils/mapsExport';
 import { TIME_OPTIONS } from '../utils/timeOptions';
 
 const VISIT_STYLES = {
-  quick: { label: 'Quick Visit', sublabel: '30 min', minutes: 30 },
-  normal: { label: 'Normal Visit', sublabel: '60 min', minutes: 60 },
-  leisurely: { label: 'Leisurely Visit', sublabel: '90 min', minutes: 90 },
+  quick: { label: 'Quick visit', sublabel: '30 min', minutes: 30 },
+  normal: { label: 'Standard visit', sublabel: '60 min', minutes: 60 },
+  leisurely: { label: 'Unrushed visit', sublabel: '90 min', minutes: 90 },
   custom: { label: 'Custom', sublabel: '15 min – 24 hr', minutes: null },
 };
 
 const MAX_STOP_MINUTES = 1440;
+const BASE_URL = import.meta.env.VITE_API_URL || '';
 
-const Result = () => {
+function formatDriveMins(totalSecs) {
+  const mins = Math.round((totalSecs || 0) / 60);
+  if (mins <= 0) return '—';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+}
+
+const Result = ({ onRestoreStops }) => {
   const { state } = useLocation();
   const navigate = useNavigate();
-  const { dark } = useTheme();
 
   const [selectedIdx, setSelectedIdx] = useState(null);
+  const [dockCollapsed, setDockCollapsed] = useState(false);
 
-  // ── Smart Itinerary state ──────────────────────────────────────────────
   const [showItineraryModal, setShowItineraryModal] = useState(false);
   const [itineraryLoading, setItineraryLoading] = useState(false);
   const [itineraryError, setItineraryError] = useState('');
@@ -43,7 +55,6 @@ const Result = () => {
       : {}
   );
 
-  // Set once the trip is saved, so further saves update the same trip.
   const [saved, setSaved] = useState({ id: state?.tripId ?? null, title: state?.title ?? null });
 
   useEffect(() => {
@@ -52,23 +63,42 @@ const Result = () => {
     }
   }, [state, navigate]);
 
-  const { locations, totalDistanceKm, mode, matrix, durationMatrix, estimatedMatrix, routeGeometry } = useMemo(() => ({
-    locations: Array.isArray(state?.locations) ? state.locations : [],
-    totalDistanceKm: Number(state?.distance ?? 0),
-    mode: state?.mode === 'oneway' ? 'oneway' : 'roundtrip',
-    matrix: Array.isArray(state?.matrix) ? state.matrix : [],
-    durationMatrix: Array.isArray(state?.durationMatrix) ? state.durationMatrix : [],
-    estimatedMatrix: Array.isArray(state?.estimatedMatrix) ? state.estimatedMatrix : null,
-    routeGeometry: Array.isArray(state?.routeGeometry) ? state.routeGeometry : [],
-  }), [state]);
+  const { locations, totalDistanceKm, mode, matrix, durationMatrix, estimatedMatrix, routeGeometry } = useMemo(
+    () => ({
+      locations: Array.isArray(state?.locations) ? state.locations : [],
+      totalDistanceKm: Number(state?.distance ?? 0),
+      mode: state?.mode === 'oneway' ? 'oneway' : 'roundtrip',
+      matrix: Array.isArray(state?.matrix) ? state.matrix : [],
+      durationMatrix: Array.isArray(state?.durationMatrix) ? state.durationMatrix : [],
+      estimatedMatrix: Array.isArray(state?.estimatedMatrix) ? state.estimatedMatrix : null,
+      routeGeometry: Array.isArray(state?.routeGeometry) ? state.routeGeometry : [],
+    }),
+    [state]
+  );
 
   const pathWithDistances = useMemo(
     () => buildPathWithDistances(locations, matrix, totalDistanceKm, { mode, estimatedMatrix }),
     [locations, matrix, totalDistanceKm, mode, estimatedMatrix]
   );
 
-  // Backfill a default duration for any stop that doesn't have one yet
-  // (newly added stop, or first time switching to Custom).
+  const totalDriveSeconds = useMemo(() => {
+    if (!durationMatrix.length || locations.length < 2) return 0;
+    let total = 0;
+    for (let i = 1; i < locations.length; i++) {
+      const prev = locations[i - 1]?.originalIdx;
+      const curr = locations[i]?.originalIdx;
+      total += durationMatrix[prev]?.[curr] ?? 0;
+    }
+    if (mode !== 'oneway') {
+      const last = locations[locations.length - 1]?.originalIdx;
+      const first = locations[0]?.originalIdx;
+      total += durationMatrix[last]?.[first] ?? 0;
+    }
+    return total;
+  }, [durationMatrix, locations, mode]);
+
+  const googleMapsUrl = useMemo(() => buildGoogleMapsUrl(locations, mode), [locations, mode]);
+
   useEffect(() => {
     if (visitStyle !== 'custom' || locations.length === 0) return;
     setCustomMinutesByStop((prev) => {
@@ -91,6 +121,11 @@ const Result = () => {
     setSelectedIdx((prev) => (prev === mapIndex ? null : mapIndex));
   };
 
+  const handleEditStops = () => {
+    onRestoreStops?.(locations);
+    navigate('/plan');
+  };
+
   const handleGenerateItinerary = async () => {
     let stayMinutes = VISIT_STYLES[visitStyle].minutes;
     let stayMinutesByStop;
@@ -105,61 +140,57 @@ const Result = () => {
         setItineraryError('Custom stay duration must be between 15 minutes and 24 hours for each stop.');
         return;
       }
-      stayMinutes = values[0] ?? 60; // flat fallback, kept for API/back-compat consumers
+      stayMinutes = values[0] ?? 60;
     }
 
     if (!durationMatrix.length) {
-      setItineraryError('Travel time data is missing. Please re-run Optimize Route first.');
+      setItineraryError('Travel time data is missing. Re-run Optimize route first.');
       return;
     }
 
     setItineraryLoading(true);
     setItineraryError('');
     try {
-      const res = await axios.post(
-        `${import.meta.env.VITE_API_URL}/api/itinerary`,
-        {
-          optimizedRoute: locations,
-          durationMatrix,
-          estimatedMatrix,
-          startTime,
-          endTime,
-          stayMinutes,
-          mode,
-          ...(stayMinutesByStop ? { stayMinutesByStop } : {}),
-        }
-      );
+      const res = await axios.post(`${BASE_URL}/api/itinerary`, {
+        optimizedRoute: locations,
+        durationMatrix,
+        estimatedMatrix,
+        startTime,
+        endTime,
+        stayMinutes,
+        mode,
+        ...(stayMinutesByStop ? { stayMinutesByStop } : {}),
+      });
 
       const generated = res.data.itinerary || [];
       if (!generated.length) {
-        setItineraryError('Could not generate an itinerary. Please try again.');
+        setItineraryError('Could not build a schedule. Try again.');
         return;
       }
 
       setShowItineraryModal(false);
 
-      // Navigate to SmartItinerary page with all required state
       navigate('/itinerary', {
         state: {
           itinerary: generated,
           locations,
           mode,
           durationMatrix,
+          estimatedMatrix,
           matrix,
           routeGeometry,
           totalDistanceKm,
-          dark,
           settings: { startTime, endTime, visitStyle, customMinutesByStop, stayMinutes },
           tripId: saved.id,
           title: saved.title,
-        }
+        },
       });
     } catch (err) {
       console.error('Itinerary generation failed:', err.response?.data || err.message);
       if (err.response?.status === 503 || err.response?.data?.error === 'busy') {
-        setItineraryError('All servers are busy right now. Try again later — or try Premium for priority access.');
+        setItineraryError('Schedule service is busy right now. Try again in a moment.');
       } else {
-        setItineraryError(err.response?.data?.error || 'Failed to generate itinerary. Please try again.');
+        setItineraryError(err.response?.data?.error || 'Failed to build schedule. Try again.');
       }
     } finally {
       setItineraryLoading(false);
@@ -170,129 +201,211 @@ const Result = () => {
     <div className="page-shell">
       <AppBar
         left={(
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/plan')}>
-            <ArrowLeft size={16} /> <span className="hide-mobile">Back to map</span>
-          </button>
-        )}
-        center={(
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-            <h1 className="appbar-title truncate">{saved.title || 'Optimized route'}</h1>
-            <span className="badge badge-success hide-mobile" style={{ padding: '5px 12px', fontSize: 12.5 }}>
-              <Navigation size={13} /> <span className="num">{totalDistanceKm.toFixed(2)} km</span> total
-            </span>
-          </div>
+          <>
+            <Logo to="/plan" />
+            <span className="nav-divider" aria-hidden="true" />
+            <button type="button" className="btn btn-ghost btn-sm" onClick={handleEditStops}>
+              <ArrowLeft size={15} strokeWidth={1.75} />
+              <span className="hide-mobile">Edit stops</span>
+            </button>
+          </>
         )}
         right={(
-          <SaveShareButtons
-            tripId={saved.id}
-            defaultTitle={`${locations[0].name} trip`}
-            onSaved={setSaved}
-            getSnapshot={() => ({
-              locations, totalDistanceKm, mode, matrix, durationMatrix, estimatedMatrix, routeGeometry,
-              settings: { startTime, endTime, visitStyle, customMinutesByStop },
-            })}
-          />
+          <>
+            {googleMapsUrl && (
+              <a
+                href={googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-ghost btn-sm"
+                style={{ textDecoration: 'none' }}
+                title="Open directions in Google Maps"
+              >
+                <ExternalLink size={14} strokeWidth={1.75} />
+                <span className="hide-mobile">Maps</span>
+              </a>
+            )}
+            <SaveShareButtons
+              tripId={saved.id}
+              defaultTitle={`${locations[0].name} trip`}
+              onSaved={setSaved}
+              getSnapshot={() => ({
+                locations,
+                totalDistanceKm,
+                mode,
+                matrix,
+                durationMatrix,
+                estimatedMatrix,
+                routeGeometry,
+                settings: { startTime, endTime, visitStyle, customMinutesByStop },
+              })}
+            />
+          </>
         )}
       />
 
-      <div className="split">
-        <div className="split-map">
+      <main className="workspace">
+        <div className="workspace-map">
           <RouteMap
             locations={locations}
-            dark={dark}
             routePath={locations}
             roadPath={routeGeometry}
             selectedIndex={selectedIdx}
+            onSelectStop={(idx) => setSelectedIdx((prev) => (prev === idx ? null : idx))}
+            dockCollapsed={dockCollapsed}
           />
           {selectedIdx !== null && (
-            <div className="map-hint glass">Click the same stop again to deselect</div>
+            <button
+              type="button"
+              className="map-selection-pill"
+              onClick={() => setSelectedIdx(null)}
+            >
+              <span>Stop {selectedIdx + 1} highlighted</span>
+              <X size={13} strokeWidth={2} />
+            </button>
           )}
         </div>
 
-        <aside className="split-panel">
-          <div className="card summary">
-            <StatTile label="Stops" value={locations.length} />
-            <span className="summary-divider" />
-            <StatTile label="Distance" value={`${totalDistanceKm.toFixed(2)} km`} color="var(--success)" />
-            <span className="summary-divider" />
-            <StatTile label="Algorithm" value="TSP" color="var(--accent)" />
-          </div>
+        <WorkspaceDock
+          collapsed={dockCollapsed}
+          onToggleCollapse={() => setDockCollapsed((c) => !c)}
+          reopenLabel="Route Summary"
+        >
+          {({ collapseButton }) => (
+            <>
+              <div className="dock-header">
+                <div className="dock-header-row">
+                  <h1 className="dock-title truncate">{saved.title || 'Optimized Route'}</h1>
+                  {collapseButton}
+                </div>
+                <p className="dock-sub">
+                  {mode === 'oneway' ? 'One-way shortest path' : 'Round-trip shortest loop'} · {locations.length} stops
+                </p>
+              </div>
 
-          <button
-            type="button"
-            className="btn btn-ai btn-lg btn-block"
-            style={{ flexShrink: 0 }}
-            onClick={() => { setItineraryError(''); setShowItineraryModal(true); }}
-          >
-            <Sparkles size={18} /> Generate smart itinerary
-          </button>
+              <div className="telemetry-grid">
+                <StatTile label="Distance" value={`${totalDistanceKm.toFixed(2)} km`} color="var(--accent-ink)" />
+                <StatTile label="Drive time" value={formatDriveMins(totalDriveSeconds)} color="var(--teal-ink)" />
+                <StatTile label="Mode" value={mode === 'oneway' ? 'One-way' : 'Loop'} />
+              </div>
 
-          <div className="card" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <div style={{ padding: '12px 16px 4px', fontSize: 11.5, fontWeight: 600, color: 'var(--faint)' }}>
-              Click a stop to highlight it on the map
-            </div>
-            <RouteStops stops={pathWithDistances} selectedIdx={selectedIdx} onSelect={handleRowClick} />
-          </div>
-        </aside>
-      </div>
+              <div className="dock-scroll">
+                <div
+                  style={{
+                    padding: '10px 16px',
+                    borderBottom: '1px solid var(--border)',
+                    fontSize: 12,
+                    color: 'var(--muted)',
+                  }}
+                >
+                  Select any stop to highlight it on the map
+                </div>
+                <RouteStops stops={pathWithDistances} selectedIdx={selectedIdx} onSelect={handleRowClick} />
+              </div>
+
+              <div className="dock-footer">
+                <button
+                  type="button"
+                  className="btn btn-accent btn-lg btn-block"
+                  onClick={() => {
+                    setItineraryError('');
+                    setShowItineraryModal(true);
+                  }}
+                >
+                  <CalendarClock size={16} strokeWidth={1.75} /> Build day-by-day schedule
+                </button>
+              </div>
+            </>
+          )}
+        </WorkspaceDock>
+      </main>
 
       {showItineraryModal && (
         <Modal
-          title="Generate smart itinerary"
-          description="We schedule your optimized route stop by stop using real travel times, and split it into extra days if needed."
+          title="Build day-by-day schedule"
+          description="Schedule stops in optimized route order using real road drive times."
           onClose={() => setShowItineraryModal(false)}
           busy={itineraryLoading}
+          size="lg"
           actions={(
             <>
-              <button type="button" className="btn btn-secondary" onClick={() => setShowItineraryModal(false)} disabled={itineraryLoading}>Cancel</button>
-              <button type="button" className="btn btn-ai" onClick={handleGenerateItinerary} disabled={itineraryLoading}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowItineraryModal(false)}
+                disabled={itineraryLoading}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-accent"
+                onClick={handleGenerateItinerary}
+                disabled={itineraryLoading}
+              >
                 {itineraryLoading && <span className="spinner" />}
-                {itineraryLoading ? 'Generating…' : 'Generate'}
+                {itineraryLoading ? 'Building schedule…' : 'Build schedule'}
               </button>
             </>
           )}
         >
-          <div style={{ display: 'flex', gap: 12, marginBottom: 14 }}>
-            <label className="field" style={{ flex: 1 }}>
-              <span className="field-label">Trip start time</span>
-              <select className="input" value={startTime} onChange={(e) => setStartTime(e.target.value)} disabled={itineraryLoading}>
-                {TIME_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+          <div className="field-row-2">
+            <label className="field">
+              <span className="field-label">Day starts</span>
+              <select
+                className="select"
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+                disabled={itineraryLoading}
+              >
+                {TIME_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
               </select>
             </label>
-            <label className="field" style={{ flex: 1 }}>
-              <span className="field-label">Trip end time</span>
-              <select className="input" value={endTime} onChange={(e) => setEndTime(e.target.value)} disabled={itineraryLoading}>
-                {TIME_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+            <label className="field">
+              <span className="field-label">Day ends</span>
+              <select
+                className="select"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                disabled={itineraryLoading}
+              >
+                {TIME_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
               </select>
             </label>
           </div>
 
           <div className="field">
-            <span className="field-label">Visit style</span>
-            <div className="option-list">
+            <span className="field-label">Time per stop</span>
+            <div className="visit-option-list">
               {Object.entries(VISIT_STYLES).map(([key, cfg]) => {
                 const isSelected = visitStyle === key;
                 return (
                   <button
                     key={key}
                     type="button"
-                    className={`option-card${isSelected ? ' is-selected' : ''}`}
+                    className={`visit-option${isSelected ? ' is-selected' : ''}`}
                     onClick={() => setVisitStyle(key)}
                     disabled={itineraryLoading}
                     aria-pressed={isSelected}
                   >
                     <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <span className="option-radio" />
-                      <span style={{ fontWeight: 700, fontSize: 13.5 }}>{cfg.label}</span>
+                      <span className="visit-radio" />
+                      <span style={{ fontWeight: 600, fontSize: 13 }}>{cfg.label}</span>
                     </span>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>{cfg.sublabel}</span>
+                    <span className="num" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                      {cfg.sublabel}
+                    </span>
                   </button>
                 );
               })}
             </div>
 
             {visitStyle === 'custom' && (
-              <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 14, maxHeight: 240, overflowY: 'auto' }}>
+              <div className="custom-stops-list">
                 {locations.map((loc) => {
                   const value = customMinutesByStop[loc.originalIdx] ?? 60;
                   const hours = Math.floor(value / 60);
@@ -302,25 +415,31 @@ const Result = () => {
                     setCustomMinutesByStop((prev) => ({ ...prev, [loc.originalIdx]: total }));
                   };
                   return (
-                    <div key={loc.originalIdx}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>
+                    <div key={loc.originalIdx} className="custom-stop-card">
+                      <div className="custom-stop-head">
                         <span className="truncate">{loc.name}</span>
-                        <span className="num" style={{ color: 'var(--ai)' }}>{hours}h {mins}m</span>
+                        <span className="num badge badge-accent">{hours}h {mins}m</span>
                       </div>
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <label className="field" style={{ flex: 1 }}>
+                      <div className="field-row-2">
+                        <label className="field">
                           <span className="field-label">Hours</span>
                           <input
-                            type="number" min="0" max="24" className="input"
+                            type="number"
+                            min="0"
+                            max="24"
+                            className="input"
                             value={hours}
                             onChange={(e) => setClamped(Number(e.target.value) || 0, mins)}
                             disabled={itineraryLoading}
                           />
                         </label>
-                        <label className="field" style={{ flex: 1 }}>
+                        <label className="field">
                           <span className="field-label">Minutes</span>
                           <input
-                            type="number" min="0" max="59" className="input"
+                            type="number"
+                            min="0"
+                            max="59"
+                            className="input"
                             value={mins}
                             onChange={(e) => setClamped(hours, Number(e.target.value) || 0)}
                             disabled={itineraryLoading}
@@ -334,7 +453,11 @@ const Result = () => {
             )}
           </div>
 
-          {itineraryError && <div role="alert" className="alert alert-danger" style={{ marginTop: 14 }}>{itineraryError}</div>}
+          {itineraryError && (
+            <div role="alert" className="alert alert-danger">
+              {itineraryError}
+            </div>
+          )}
         </Modal>
       )}
     </div>

@@ -1,89 +1,122 @@
-/* Design tokens. Light is the default; dark is switched by data-theme on <html>. */
+/* Loopless Design Tokens — Night Atlas Precision Cartography (Dark Only) */
 :root {
-  --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --bg: #faf8f5;
-  --surface: #ffffff;
-  --raised: #f4f1ec;
-  --border: #e7e2da;
-  --border-strong: #d6d0c6;
-  --text: #1c1917;
-  --muted: #78716c;
-  --faint: #a8a29e;
+  --text-xs: 0.6875rem;   /* 11px */
+  --text-sm: 0.8125rem;   /* 13px */
+  --text-base: 0.9375rem; /* 15px */
+  --text-md: 1rem;        /* 16px */
+  --text-lg: 1.1875rem;   /* 19px */
+  --text-xl: 1.4375rem;   /* 23px */
+  --text-2xl: 1.75rem;    /* 28px */
 
-  --accent: #f59e0b;
-  --accent-hover: #d97706;
-  --accent-soft: rgba(245, 158, 11, 0.14);
-  --accent-fg: #1a1204;
+  /* Night Atlas Surfaces — Deep Obsidian Scale */
+  --bg: #0B0E14;
+  --surface: #121721;
+  --surface-translucent: rgba(18, 23, 33, 0.88);
+  --subtle: #1A2130;
+  --hover: #222B3E;
+  --border: rgba(242, 245, 249, 0.09);
+  --border-strong: rgba(242, 245, 249, 0.17);
 
-  --success: #059669;
-  --success-soft: rgba(5, 150, 105, 0.12);
-  --ai: #7c3aed;
-  --ai-soft: rgba(124, 58, 237, 0.1);
-  --ai-fg: #ffffff;
-  --danger: #dc2626;
-  --danger-soft: rgba(220, 38, 38, 0.1);
-  --info: #0284c7;
+  /* Ink Hierarchy */
+  --text: #F2F5F9;
+  --text-secondary: #B4BECE;
+  --muted: #828EA3;
+  --text-disabled: #505A6E;
 
-  --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.06);
-  --shadow-md: 0 4px 16px rgba(28, 25, 23, 0.08), 0 1px 3px rgba(28, 25, 23, 0.05);
-  --shadow-lg: 0 20px 48px rgba(28, 25, 23, 0.16), 0 4px 12px rgba(28, 25, 23, 0.06);
-  --glass: rgba(255, 255, 255, 0.82);
-  --scrim: rgba(28, 25, 23, 0.45);
-  --scrollbar: #d6d0c6;
-  --scrollbar-hover: #b8b1a6;
-  --focus-ring: 0 0 0 3px rgba(245, 158, 11, 0.35);
+  /* Primary Navigation Accent — Rich Transit Cobalt with crisp white label contrast */
+  --accent: #2563EB;
+  --accent-hover: #3B82F6;
+  --accent-active: #1D4ED8;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --accent-border: rgba(96, 165, 250, 0.36);
+  --accent-ink: #60A5FA;
+  --accent-fg: #FFFFFF;
 
+  /* Semantic & Cartographic Pin Roles */
+  --origin: #FF6B4A;
+  --origin-soft: rgba(255, 107, 74, 0.16);
+  --origin-ink: #FF947A;
+
+  --teal: #2DD4BF;
+  --teal-hover: #5EEAD4;
+  --teal-soft: rgba(45, 212, 191, 0.14);
+  --teal-border: rgba(45, 212, 191, 0.34);
+  --teal-ink: #5EEAD4;
+  --teal-fg: #061A17;
+
+  --amber: #FBBF24;
+  --amber-soft: rgba(251, 191, 36, 0.15);
+  --amber-ink: #FCD34D;
+
+  --sky: #38BDF8;
+  --sky-soft: rgba(56, 189, 248, 0.15);
+  --sky-ink: #7DD3FC;
+
+  --success: #2DD4BF;
+  --success-soft: rgba(45, 212, 191, 0.15);
+  --danger: #F87171;
+  --danger-hover: #EF4444;
+  --danger-soft: rgba(248, 113, 113, 0.15);
+  --danger-ink: #FCA5A5;
+
+  /* Primary Neutral Control */
+  --primary-bg: #F2F5F9;
+  --primary-hover: #DCE3ED;
+  --primary-fg: #0B0E14;
+
+  /* Elevation, Highlights & Depth */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.62);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.78);
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+
+  --scrim: rgba(5, 7, 11, 0.76);
+  --scrollbar: rgba(242, 245, 249, 0.16);
+  --scrollbar-hover: rgba(242, 245, 249, 0.30);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+
+  /* Radii (4px grid) */
+  --r-xs: 4px;
   --r-sm: 8px;
   --r-md: 12px;
   --r-lg: 16px;
-  --r-xl: 24px;
-  --r-full: 999px;
+  --r-full: 9999px;
 
-  --appbar-h: 60px;
-  --panel-w: 380px;
+  /* Layout Dimensions */
+  --appbar-h: 52px;
+  --dock-w: 352px;
+  --dock-wide-w: 392px;
 
+  /* Motion */
+  --ease-out: cubic-bezier(0.0, 0.0, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0.0, 1, 1);
+  --ease-in-out: cubic-bezier(0.4, 0.0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 120ms;
+  --duration-default: 200ms;
+  --duration-slow: 300ms;
+
+  /* Z-index layers */
+  --z-map: 0;
   --z-map-ui: 500;
+  --z-dock: 700;
   --z-appbar: 1200;
-  --z-dropdown: 1400;
+  --z-dropdown: 1500;
   --z-modal: 2000;
   --z-toast: 3000;
 
-  color-scheme: light;
+  color-scheme: dark;
 }
 
-:root[data-theme='dark'] {
-  --bg: #0e0e10;
-  --surface: #17171a;
-  --raised: #1f1f24;
-  --border: #2a2a30;
-  --border-strong: #3a3a42;
-  --text: #f4f4f5;
-  --muted: #a1a1aa;
-  --faint: #71717a;
-
-  --accent: #f59e0b;
-  --accent-hover: #fbbf24;
-  --accent-soft: rgba(245, 158, 11, 0.14);
-  --accent-fg: #1a1204;
-
-  --success: #34d399;
-  --success-soft: rgba(52, 211, 153, 0.14);
-  --ai: #a78bfa;
-  --ai-soft: rgba(167, 139, 250, 0.16);
-  --ai-fg: #16102b;
-  --danger: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.14);
-  --info: #38bdf8;
-
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.02);
-  --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04);
-  --glass: rgba(23, 23, 26, 0.82);
-  --scrim: rgba(0, 0, 0, 0.65);
-  --scrollbar: #3a3a42;
-  --scrollbar-hover: #52525b;
-  --focus-ring: 0 0 0 3px rgba(245, 158, 11, 0.4);
-
-  color-scheme: dark;
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-default: 0ms;
+    --duration-slow: 100ms;
+  }
 }

@@ -1,0 +1,417 @@
+.bucket {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.bucket-top {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.bucket-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bucket-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bucket-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-inline-clear {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  border-radius: var(--r-xs);
+  padding: 4px 8px;
+  transition: color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
+}
+
+.btn-inline-clear:hover {
+  color: var(--danger-ink);
+  background: var(--danger-soft);
+}
+
+.bucket-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bucket-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bucket-progress-bar {
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: transform var(--duration-slow) var(--ease-spring), background-color var(--duration-fast) var(--ease-out);
+}
+
+.bucket-progress-bar.is-full {
+  background: var(--danger);
+}
+
+.bucket-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Empty State inside Planner Dock */
+.workbench-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.route-diagram {
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background-color: var(--subtle);
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: 24px 24px;
+  padding: 6px;
+}
+
+.route-diagram svg {
+  width: 100%;
+  height: auto;
+  max-height: 74px;
+  display: block;
+}
+
+.route-diagram circle,
+.route-diagram text {
+  transition: cx var(--duration-slow) var(--ease-spring), cy var(--duration-slow) var(--ease-spring), y var(--duration-slow) var(--ease-spring);
+}
+
+.hero-path {
+  transition: opacity var(--duration-default) var(--ease-out);
+}
+
+.hero-path.is-hidden {
+  opacity: 0;
+}
+
+.workbench-empty-copy h2 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.workbench-empty-copy p {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.starter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.starter-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  text-align: left;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.starter-card:hover:not(:disabled) {
+  background: var(--subtle);
+  border-color: var(--accent);
+}
+
+.starter-card:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.starter-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-sm);
+  flex-shrink: 0;
+}
+
+.starter-icon-accent {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.starter-icon-teal {
+  background: var(--teal-soft);
+  color: var(--teal-ink);
+}
+
+.starter-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.starter-text strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.starter-text small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Stop List */
+@keyframes stopIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.bucket-list {
+  list-style: none;
+}
+
+.bucket-item {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  padding: 0 12px 0 14px;
+  cursor: pointer;
+  animation: stopIn var(--duration-default) var(--ease-out);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.bucket-item:hover {
+  background: var(--subtle);
+}
+
+.bucket-item.is-selected {
+  background: var(--accent-soft);
+}
+
+.bucket-item.is-dragging {
+  opacity: 0.45;
+}
+
+.bucket-item.is-removing {
+  opacity: 0;
+  transform: translateX(8px);
+}
+
+.bucket-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 24px;
+  padding-top: 12px;
+  flex-shrink: 0;
+}
+
+.bucket-pin {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: transform var(--duration-fast) var(--ease-spring);
+}
+
+.bucket-item:hover .bucket-pin,
+.bucket-item.is-selected .bucket-pin {
+  transform: scale(1.08);
+}
+
+.bucket-rail-line {
+  flex: 1;
+  width: 2px;
+  min-height: 14px;
+  margin-top: 4px;
+  background: var(--border-strong);
+}
+
+.bucket-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.bucket-item:last-child .bucket-body {
+  border-bottom: none;
+}
+
+.bucket-select-btn {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+.bucket-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bucket-name-text {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 19px;
+  color: var(--text);
+}
+
+.bucket-stop-desc {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.bucket-role {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.bucket-role.is-origin {
+  color: var(--origin-ink);
+}
+
+.bucket-role.is-dest {
+  color: var(--accent-ink);
+}
+
+.bucket-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.bucket-move-group {
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.bucket-item:hover .bucket-move-group,
+.bucket-item:focus-within .bucket-move-group,
+.bucket-item.is-selected .bucket-move-group {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .bucket-move-group {
+    opacity: 1;
+  }
+}
+
+.bucket-grip {
+  color: var(--muted);
+  cursor: grab;
+  opacity: 0.45;
+  margin: 0 2px;
+}
+
+.bucket-item:hover .bucket-grip {
+  opacity: 0.9;
+}
+
+.bucket-remove {
+  color: var(--muted);
+}
+
+.bucket-remove:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.bucket-contextual {
+  padding: 12px 16px;
+}
+
+.bucket-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.bucket-foot-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+

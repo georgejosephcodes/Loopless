@@ -1,6 +1,9 @@
+import { useState, useCallback } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import { useAuth, SignIn, SignUp, RedirectToSignIn } from '@clerk/react';
+import { useAuth, SignIn, SignUp } from '@clerk/react';
+import { Compass } from 'lucide-react';
+import Landing from './pages/Landing';
 import Planner from './pages/Planner';
 import Result from './pages/Result';
 import SmartItinerary from './pages/SmartItinerary';
@@ -8,106 +11,210 @@ import MyTrips from './pages/MyTrips';
 import SharedTrip from './pages/SharedTrip';
 import ProtectedRoute from './components/ProtectedRoute';
 import Splash from './components/Splash';
-import { ThemeProvider } from './ThemeContext';
-import { useState } from 'react';
+import AppBar from './components/AppBar';
+import Logo from './components/Logo';
+import './pages/Auth.css';
 
-// "/" → redirect signed-in users to /plan, show sign-in for guests
-function RootEntry() {
-  const { isSignedIn, isLoaded } = useAuth();
-  const { state } = useLocation();
-  if (!isLoaded) return <Splash />;
-  if (isSignedIn) return <Navigate to={state?.from || '/plan'} replace state={state?.resumeState} />;
-  return <RedirectToSignIn />;
-}
-
-// Shared Clerk appearance config — dark theme matching our design tokens
-const clerkAppearance = {
+const CLERK_DARK_APPEARANCE = {
   variables: {
-    colorPrimary: '#7C3AED',
-    colorBackground: '#16171A',
-    colorInputBackground: '#1E2026',
-    colorText: '#E5E7EB',
-    colorTextSecondary: '#6B7280',
-    colorBorder: '#2A2C32',
-    borderRadius: '12px',
+    colorPrimary: '#4D8BFF',
+    colorBackground: '#121721',
+    colorInputBackground: '#1A2130',
+    colorText: '#F2F5F9',
+    colorTextSecondary: '#B4BECE',
+    colorNeutral: '#F2F5F9',
+    borderRadius: '8px',
     fontFamily: 'inherit',
   },
   elements: {
-    card: 'shadow-2xl border border-[#2A2C32]',
-    formButtonPrimary: 'bg-violet-600 hover:bg-violet-700',
-    socialButtonsIconButton: 'border border-[#2A2C32] bg-[#1E2026]',
+    cardBox: {
+      boxShadow: 'var(--shadow-lg)',
+      border: '1px solid var(--border-strong)',
+      borderRadius: '16px',
+    },
+    card: {
+      backgroundColor: 'var(--surface)',
+    },
   },
 };
+
+function AuthShell({ children }) {
+  const { isSignedIn, isLoaded } = useAuth();
+  const { state } = useLocation();
+  if (isLoaded && isSignedIn) {
+    return <Navigate to={state?.from || '/plan'} replace state={state?.resumeState} />;
+  }
+
+  return (
+    <div className="auth-shell">
+      <AppBar left={<Logo to="/" />} showAccount={false} />
+      <main className="auth-main">
+        <section className="auth-story">
+          <span className="auth-kicker">
+            <Compass size={14} strokeWidth={2} />
+            Precision Route &amp; Itinerary Studio
+          </span>
+          <h1>Turn scattered stops into one shortest road circuit</h1>
+          <p>
+            Discover real places from a natural-language prompt, validate coordinates on the map,
+            solve the exact shortest driving order, and generate a timed day-by-day schedule.
+          </p>
+          <div className="auth-spec-list">
+            <div className="auth-spec">
+              <strong>Real road matrices</strong>
+              <span>OpenRouteService driving distances &amp; travel times</span>
+            </div>
+            <div className="auth-spec">
+              <strong>Exact TSP solver</strong>
+              <span>Round-trip loops &amp; fixed-endpoint one-way paths</span>
+            </div>
+            <div className="auth-spec">
+              <strong>AI discovery</strong>
+              <span>Category autofill &amp; 6-step natural-language planner</span>
+            </div>
+            <div className="auth-spec">
+              <strong>Shareable timelines</strong>
+              <span>Save trips and publish read-only links in one click</span>
+            </div>
+          </div>
+        </section>
+        <div className="auth-widget">{children}</div>
+      </main>
+    </div>
+  );
+}
+
+function AppRoutes({ bucketList, setBucketList }) {
+  const restoreStops = useCallback(
+    (stops) => {
+      if (!Array.isArray(stops) || stops.length === 0) return;
+      setBucketList((prev) => {
+        if (prev.length > 0) return prev;
+        return stops.map((s) => ({
+          name: s.name,
+          lat: Number(s.lat),
+          lng: Number(s.lng),
+          description: s.description || s.reason,
+          id: s.id || crypto.randomUUID(),
+        }));
+      });
+    },
+    [setBucketList]
+  );
+
+  return (
+    <>
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          duration: 2600,
+          style: {
+            background: 'var(--surface)',
+            color: 'var(--text)',
+            border: '1px solid var(--border-strong)',
+            borderRadius: '10px',
+            padding: '10px 14px',
+            fontWeight: 600,
+            fontSize: '13px',
+            boxShadow: 'var(--shadow-md)',
+          },
+          success: {
+            iconTheme: {
+              primary: '#2DD4BF',
+              secondary: '#0B0E14',
+            },
+          },
+          error: {
+            iconTheme: {
+              primary: '#F87171',
+              secondary: '#0B0E14',
+            },
+          },
+        }}
+      />
+
+      <Routes>
+        <Route path="/" element={<Landing />} />
+
+        <Route
+          path="/sign-in/*"
+          element={(
+            <AuthShell>
+              <SignIn
+                routing="path"
+                path="/sign-in"
+                fallbackRedirectUrl="/plan"
+                signUpFallbackRedirectUrl="/plan"
+                appearance={CLERK_DARK_APPEARANCE}
+              />
+            </AuthShell>
+          )}
+        />
+        <Route
+          path="/sign-up/*"
+          element={(
+            <AuthShell>
+              <SignUp
+                routing="path"
+                path="/sign-up"
+                fallbackRedirectUrl="/plan"
+                signInFallbackRedirectUrl="/plan"
+                appearance={CLERK_DARK_APPEARANCE}
+              />
+            </AuthShell>
+          )}
+        />
+
+        <Route path="/login" element={<Navigate to="/sign-in" replace />} />
+        <Route path="/register" element={<Navigate to="/sign-up" replace />} />
+
+        <Route
+          path="/plan"
+          element={
+            <ProtectedRoute>
+              <Planner bucketList={bucketList} setBucketList={setBucketList} />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/result"
+          element={
+            <ProtectedRoute>
+              <Result onRestoreStops={restoreStops} />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/itinerary"
+          element={
+            <ProtectedRoute>
+              <SmartItinerary />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/trips"
+          element={
+            <ProtectedRoute>
+              <MyTrips />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route path="/shared/:token" element={<SharedTrip />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
+  );
+}
 
 function App() {
   const [bucketList, setBucketList] = useState([]);
 
   return (
-    <ThemeProvider>
-      <Router>
-        <Toaster
-          position="top-center"
-          toastOptions={{
-            duration: 2400,
-            style: {
-              background: 'var(--surface)',
-              color: 'var(--text)',
-              border: '1px solid var(--border)',
-              borderRadius: '14px',
-              padding: '12px 16px',
-              fontWeight: 600,
-              fontSize: '13.5px',
-              boxShadow: 'var(--shadow-lg)',
-            },
-            success: { iconTheme: { primary: '#10b981', secondary: '#fff' } },
-            error: { iconTheme: { primary: '#ef4444', secondary: '#fff' } },
-          }}
-        />
-
-        <Routes>
-          <Route path="/" element={<RootEntry />} />
-
-          {/* Clerk-hosted auth UI with our dark theme */}
-          <Route
-            path="/sign-in/*"
-            element={
-              <div className="flex items-center justify-center min-h-screen bg-[#16171A]">
-                <SignIn routing="path" path="/sign-in" appearance={clerkAppearance} />
-              </div>
-            }
-          />
-          <Route
-            path="/sign-up/*"
-            element={
-              <div className="flex items-center justify-center min-h-screen bg-[#16171A]">
-                <SignUp routing="path" path="/sign-up" appearance={clerkAppearance} />
-              </div>
-            }
-          />
-
-          {/* Legacy redirects */}
-          <Route path="/login" element={<Navigate to="/sign-in" replace />} />
-          <Route path="/register" element={<Navigate to="/sign-up" replace />} />
-
-          {/* Protected routes */}
-          <Route
-            path="/plan"
-            element={
-              <ProtectedRoute>
-                <Planner bucketList={bucketList} setBucketList={setBucketList} />
-              </ProtectedRoute>
-            }
-          />
-          <Route path="/result"    element={<ProtectedRoute><Result /></ProtectedRoute>} />
-          <Route path="/itinerary" element={<ProtectedRoute><SmartItinerary /></ProtectedRoute>} />
-          <Route path="/trips"     element={<ProtectedRoute><MyTrips /></ProtectedRoute>} />
-
-          {/* Public */}
-          <Route path="/shared/:token" element={<SharedTrip />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Router>
-    </ThemeProvider>
+    <Router>
+      <AppRoutes bucketList={bucketList} setBucketList={setBucketList} />
+    </Router>
   );
 }
 
