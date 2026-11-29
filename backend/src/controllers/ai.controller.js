@@ -1,7 +1,11 @@
-const { getAIAutofillPlaces, getAIPlanPlaces } = require('../services/ai.service');
+const { getAIAutofillPlaces } = require('../services/ai.service');
+const { runPlanGraph } = require('../agent/graph');
+const { initSSE } = require('../agent/stream');
 
 /**
- * 6. AI AUTOFILL ENDPOINT
+ * POST /api/ai-autofill
+ * Mode A helper: user typed a city/anchor + category → get suggested stops to add manually.
+ * No LangGraph — single Gemini call + geocoding (fast).
  */
 async function aiAutofill(req, res) {
   const {
@@ -14,50 +18,45 @@ async function aiAutofill(req, res) {
   } = req.body;
 
   if (!startPlace || lat == null || lng == null) {
-    return res.status(400).json({
-      error: 'Starting place, latitude, and longitude are required.',
-    });
+    return res.status(400).json({ error: 'Starting place, latitude, and longitude are required.' });
   }
 
-  const places = await getAIAutofillPlaces({
-    startPlace,
-    lat,
-    lng,
-    radiusKm,
-    maxStops,
-    category,
-  });
+  const places = await getAIAutofillPlaces({ startPlace, lat, lng, radiusKm, maxStops, category });
 
   if (!places.length) {
-    return res.status(500).json({
-      error: 'Could not generate autofill places.',
-    });
+    return res.status(500).json({ error: 'Could not generate autofill places.' });
   }
 
   res.json({ places });
 }
 
 /**
- * 8. AI PLAN ENDPOINT (Natural Language Trip Planning)
+ * POST /api/ai-plan
+ * Mode B: natural language → full LangGraph agentic graph → SSE stream.
+ *
+ * Streams step-by-step progress events, then emits the final result.
+ * Frontend connects via EventSource or fetch with ReadableStream.
+ *
+ * SSE event shape: { step, status, label, data? }
+ * Final event: { step: 99, status: "done", data: { places, distanceMatrix, ... } }
  */
 async function aiPlan(req, res) {
   const { prompt } = req.body;
 
   if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
-    return res.status(400).json({
-      error: 'A trip description is required.',
-    });
+    return res.status(400).json({ error: 'A trip description is required.' });
   }
 
-  const places = await getAIPlanPlaces(prompt);
+  // Start SSE stream
+  initSSE(res);
 
-  if (!places.length) {
-    return res.status(500).json({
-      error: 'Could not generate a plan for that prompt. Try rephrasing it.',
-    });
-  }
+  // Handle client disconnect gracefully
+  req.on('close', () => {
+    if (!res.writableEnded) res.end();
+  });
 
-  res.json({ places });
+  // Run the full agentic graph (streams events internally, closes res when done)
+  await runPlanGraph(prompt.trim(), res);
 }
 
 module.exports = { aiAutofill, aiPlan };
