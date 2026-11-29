@@ -1,13 +1,11 @@
 const app = require('./app');
 const connectDb = require('./config/db');
-const seedDemoUser = require('./services/demoUser.service');
 const { PORT } = require('./config/env');
 
 /**
  * 11. START SERVER
  */
 connectDb()
-  .then(seedDemoUser)
   .then(() => {
     const server = app.listen(PORT, () => {
       console.log(`🚀 Optimizer online on port ${PORT}`);

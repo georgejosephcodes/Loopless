@@ -32,7 +32,4 @@ module.exports = {
   CLIENT_ORIGIN: CLIENT_ORIGINS[0],
   CLIENT_ORIGINS,
   IS_PROD: process.env.NODE_ENV === 'production',
-  SEED_DEMO_USER:
-    process.env.SEED_DEMO_USER === 'true' ||
-    (process.env.NODE_ENV !== 'production' && process.env.SEED_DEMO_USER !== 'false'),
 };
