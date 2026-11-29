@@ -24,5 +24,11 @@ dist/
 # ─── CLAUDE CODE ───
 .claude/
 
+# ─── AGENT CONTEXT (local only) ───
+.agent/
+
+# ─── REFERENCE DOCS (local only) ───
+references/
+
 # ─── DOCS / SCRATCH ───
 instructions.txt
