@@ -1,14 +1,15 @@
-import React from 'react';
+import { useAuth } from '@clerk/react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../AuthContext';
 import Splash from './Splash';
 
 const ProtectedRoute = ({ children }) => {
-  const { user, loading } = useAuth();
+  const { isSignedIn, isLoaded } = useAuth();
   const location = useLocation();
 
-  if (loading) return <Splash />;
-  if (!user) return <Navigate to="/" replace state={{ from: location.pathname, resumeState: location.state }} />;
+  if (!isLoaded) return <Splash />;
+  if (!isSignedIn) {
+    return <Navigate to="/sign-in" replace state={{ from: location.pathname, resumeState: location.state }} />;
+  }
   return children;
 };
 

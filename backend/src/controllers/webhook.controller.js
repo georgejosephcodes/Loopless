@@ -1,0 +1,60 @@
+const { Webhook } = require('svix');
+const User = require('../models/User');
+const { CLERK_WEBHOOK_SECRET } = require('../config/env');
+
+/**
+ * POST /api/webhooks/clerk
+ * Receives Clerk user lifecycle events and keeps MongoDB in sync.
+ * Registered in Clerk dashboard → Webhooks → user.created, user.updated, user.deleted
+ */
+exports.handleClerkWebhook = async (req, res) => {
+  const svixId        = req.headers['svix-id'];
+  const svixTimestamp = req.headers['svix-timestamp'];
+  const svixSignature = req.headers['svix-signature'];
+
+  if (!svixId || !svixTimestamp || !svixSignature) {
+    return res.status(400).json({ error: 'Missing svix headers.' });
+  }
+
+  // Verify the webhook signature using the raw body
+  let event;
+  try {
+    const wh = new Webhook(CLERK_WEBHOOK_SECRET);
+    event = wh.verify(req.rawBody, {
+      'svix-id': svixId,
+      'svix-timestamp': svixTimestamp,
+      'svix-signature': svixSignature,
+    });
+  } catch (err) {
+    console.error('Clerk webhook verification failed:', err.message);
+    return res.status(400).json({ error: 'Invalid webhook signature.' });
+  }
+
+  const { type, data } = event;
+
+  try {
+    if (type === 'user.created' || type === 'user.updated') {
+      const clerkUserId = data.id;
+      const email       = data.email_addresses?.[0]?.email_address ?? '';
+      const firstName   = data.first_name ?? '';
+      const lastName    = data.last_name ?? '';
+      const name        = `${firstName} ${lastName}`.trim() || email.split('@')[0];
+
+      await User.findOneAndUpdate(
+        { clerkUserId },
+        { clerkUserId, email, name },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+    }
+
+    if (type === 'user.deleted') {
+      await User.findOneAndDelete({ clerkUserId: data.id });
+    }
+  } catch (err) {
+    console.error('Clerk webhook DB error:', err);
+    return res.status(500).json({ error: 'Internal server error.' });
+  }
+
+  res.status(200).json({ received: true });
+};
+
