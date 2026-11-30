@@ -13,7 +13,11 @@ const RouteStops = ({ stops, selectedIdx, onSelect }) => (
       const mapIndex = loc.isReturn ? 0 : i;
       const isSelected = selectedIdx === mapIndex;
       const pin = loc.isReturn ? RETURN_PIN : pinFor(i);
-      const seg = i > 0 ? parseFloat(loc.accumulated) - parseFloat(stops[i - 1].accumulated) : 0;
+      const hasDist = loc.accumulated != null;
+      const seg =
+        hasDist && i > 0 && stops[i - 1].accumulated != null
+          ? parseFloat(loc.accumulated) - parseFloat(stops[i - 1].accumulated)
+          : 0;
 
       return (
         <li key={`${loc.id ?? loc.name}-${i}`} className="rt-item-wrap">
@@ -48,8 +52,14 @@ const RouteStops = ({ stops, selectedIdx, onSelect }) => (
             </div>
 
             <div className="rt-dist num">
-              {loc.accumulated} km
-              <small>total</small>
+              {hasDist ? (
+                <>
+                  {loc.accumulated} km
+                  <small>total</small>
+                </>
+              ) : (
+                <small>draft</small>
+              )}
             </div>
           </button>
         </li>

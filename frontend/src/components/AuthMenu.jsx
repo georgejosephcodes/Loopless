@@ -4,6 +4,7 @@ import { LogIn, LogOut, Map as MapIcon, Compass, Shuffle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useClerk, useUser } from '@clerk/react';
 import AvatarArt from './AvatarArt';
+import { saveAuthReturnTo } from '../lib/authRedirect';
 
 const randomSeed = () => Math.floor(Math.random() * 100000);
 
@@ -40,7 +41,11 @@ const AuthMenu = () => {
       <button
         type="button"
         className="btn btn-secondary btn-sm"
-        onClick={() => navigate('/sign-in', { state: { from: location.pathname, resumeState: location.state } })}
+        onClick={() => {
+          const returnPath = `${location.pathname}${location.search || ''}`;
+          saveAuthReturnTo(returnPath);
+          navigate('/sign-in', { state: { from: returnPath, resumeState: location.state } });
+        }}
       >
         <LogIn size={15} strokeWidth={1.75} />
         <span>Log in</span>

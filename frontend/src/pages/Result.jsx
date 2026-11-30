@@ -13,7 +13,7 @@ import SaveShareButtons from '../components/SaveShareButtons';
 import WorkspaceDock from '../components/WorkspaceDock';
 import TripChat from '../components/TripChat';
 import { useApi, errorMessage } from '../lib/api';
-import { buildPathWithDistances } from '../utils/route';
+import { buildPathWithDistances, calcTotalDriveSeconds, formatDriveMins } from '../utils/route';
 import { buildGoogleMapsUrl } from '../utils/mapsExport';
 import { TIME_OPTIONS } from '../utils/timeOptions';
 
@@ -27,17 +27,7 @@ const VISIT_STYLES = {
 const MAX_STOP_MINUTES = 1440;
 const BASE_URL = import.meta.env.VITE_API_URL || '';
 
-function formatDriveMins(totalSecs) {
-  const mins = Math.round((totalSecs || 0) / 60);
-  if (mins <= 0) return '—';
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  if (h === 0) return `${m}m`;
-  if (m === 0) return `${h}h`;
-  return `${h}h ${m}m`;
-}
-
-const Result = ({ onRestoreStops }) => {
+const Result = ({ onRestoreStops, onTripSaved }) => {
   const { state } = useLocation();
   const navigate = useNavigate();
   const authApi = useApi();
@@ -70,13 +60,15 @@ const Result = ({ onRestoreStops }) => {
       if (!saved.id) return;
       try {
         await authApi.delete(`/api/trips/${saved.id}/share?deleteChat=${Boolean(deleteChat)}`);
-        setSaved((prev) => ({ ...prev, isShared: false }));
+        const next = { ...saved, isShared: false };
+        setSaved(next);
+        onTripSaved?.(next);
         toast.success('Public sharing turned off');
       } catch (err) {
         toast.error(errorMessage(err, 'Could not turn off sharing'));
       }
     },
-    [authApi, saved.id]
+    [authApi, saved, onTripSaved]
   );
 
   useEffect(() => {
@@ -84,6 +76,30 @@ const Result = ({ onRestoreStops }) => {
       navigate('/plan', { replace: true });
     }
   }, [state, navigate]);
+
+  // Auto-persist optimized snapshot so viewers get trip:updated immediately.
+  // Runs once on mount; saved.id is stable (from navigation state).
+  useEffect(() => {
+    const tripId = state?.tripId;
+    const locs = Array.isArray(state?.locations) ? state.locations : [];
+    const mat = Array.isArray(state?.matrix) ? state.matrix : [];
+    if (!tripId || !locs.length || !mat.length) return;
+    authApi
+      .put(`/api/trips/${tripId}`, {
+        snapshot: {
+          locations: locs,
+          totalDistanceKm: Number(state?.distance ?? 0),
+          mode: state?.mode === 'oneway' ? 'oneway' : 'roundtrip',
+          matrix: mat,
+          durationMatrix: Array.isArray(state?.durationMatrix) ? state.durationMatrix : [],
+          estimatedMatrix: Array.isArray(state?.estimatedMatrix) ? state.estimatedMatrix : null,
+          routeGeometry: Array.isArray(state?.routeGeometry) ? state.routeGeometry : [],
+          ...(Array.isArray(state?.itinerary) && state.itinerary.length ? { itinerary: state.itinerary, settings: state?.settings || {} } : {}),
+        },
+      })
+      .catch((err) => console.warn('[Result] auto-save optimized snapshot failed:', err));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // intentionally run once on mount
 
   const { locations, totalDistanceKm, mode, matrix, durationMatrix, estimatedMatrix, routeGeometry } = useMemo(
     () => ({
@@ -103,21 +119,10 @@ const Result = ({ onRestoreStops }) => {
     [locations, matrix, totalDistanceKm, mode, estimatedMatrix]
   );
 
-  const totalDriveSeconds = useMemo(() => {
-    if (!durationMatrix.length || locations.length < 2) return 0;
-    let total = 0;
-    for (let i = 1; i < locations.length; i++) {
-      const prev = locations[i - 1]?.originalIdx;
-      const curr = locations[i]?.originalIdx;
-      total += durationMatrix[prev]?.[curr] ?? 0;
-    }
-    if (mode !== 'oneway') {
-      const last = locations[locations.length - 1]?.originalIdx;
-      const first = locations[0]?.originalIdx;
-      total += durationMatrix[last]?.[first] ?? 0;
-    }
-    return total;
-  }, [durationMatrix, locations, mode]);
+  const totalDriveSeconds = useMemo(
+    () => calcTotalDriveSeconds(locations, durationMatrix, mode),
+    [durationMatrix, locations, mode]
+  );
 
   const googleMapsUrl = useMemo(() => buildGoogleMapsUrl(locations, mode), [locations, mode]);
 
@@ -144,7 +149,7 @@ const Result = ({ onRestoreStops }) => {
   };
 
   const handleEditStops = () => {
-    onRestoreStops?.(locations);
+    onRestoreStops?.(locations, saved);
     navigate('/plan');
   };
 
@@ -250,9 +255,18 @@ const Result = ({ onRestoreStops }) => {
             )}
             <SaveShareButtons
               tripId={saved.id}
-              defaultTitle={`${locations[0].name} trip`}
-              onSaved={setSaved}
-              onShared={(flag) => setSaved((prev) => ({ ...prev, isShared: flag }))}
+              defaultTitle={locations[0]?.name ? `${locations[0].name} trip` : 'Group trip plan'}
+              onSaved={(next) => {
+                setSaved(next);
+                onTripSaved?.(next);
+              }}
+              onShared={(flag) => {
+                setSaved((prev) => {
+                  const next = { ...prev, isShared: flag };
+                  onTripSaved?.(next);
+                  return next;
+                });
+              }}
               getSnapshot={() => ({
                 locations,
                 totalDistanceKm,
@@ -261,6 +275,7 @@ const Result = ({ onRestoreStops }) => {
                 durationMatrix,
                 estimatedMatrix,
                 routeGeometry,
+                ...(Array.isArray(state?.itinerary) && state.itinerary.length ? { itinerary: state.itinerary } : {}),
                 settings: { startTime, endTime, visitStyle, customMinutesByStop },
               })}
             />

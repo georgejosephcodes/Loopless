@@ -29,6 +29,10 @@
   transform: translateY(-1px);
 }
 
+.trip-chat-fab.has-radius {
+  right: 132px;
+}
+
 .trip-chat-fab.is-open {
   border-color: var(--neon-border);
 }
@@ -408,6 +412,10 @@
     top: calc(var(--appbar-h) + 12px);
     right: 60px;
     bottom: auto;
+  }
+
+  .trip-chat-fab.has-radius {
+    right: 128px;
   }
 }
 

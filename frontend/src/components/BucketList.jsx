@@ -136,44 +136,6 @@ function ListItem({
   );
 }
 
-function LoopPreviewDiagram({ mode }) {
-  const isOneway = mode === 'oneway';
-
-  return (
-    <div className="route-diagram" aria-hidden="true">
-      <svg viewBox="0 0 320 92" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path
-          className={`hero-path${isOneway ? ' is-hidden' : ''}`}
-          d="M44 56 C78 16, 134 16, 168 34 C210 56, 248 22, 272 48 C294 72, 212 80, 152 74 C100 68, 62 74, 44 56 Z"
-          stroke="var(--accent)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          className={`hero-path${!isOneway ? ' is-hidden' : ''}`}
-          d="M44 62 C86 22, 128 22, 160 44 C196 66, 236 66, 276 28"
-          stroke="var(--accent)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-
-        <circle cx="44" cy={isOneway ? 62 : 56} r="12" fill="#FF6B4A" stroke="var(--surface)" strokeWidth="2.5" />
-        <text x="44" y={isOneway ? 66 : 60} textAnchor="middle" fontSize="11" fontWeight="700" fill="#0B0E14" fontFamily="var(--font-mono)">1</text>
-
-        <circle cx={isOneway ? 120 : 114} cy="26" r="11" fill="#4D8BFF" stroke="var(--surface)" strokeWidth="2.5" />
-        <text x={isOneway ? 120 : 114} y="30" textAnchor="middle" fontSize="11" fontWeight="700" fill="#08101E" fontFamily="var(--font-mono)">2</text>
-
-        <circle cx={isOneway ? 196 : 230} cy={isOneway ? 58 : 34} r="11" fill="#2DD4BF" stroke="var(--surface)" strokeWidth="2.5" />
-        <text x={isOneway ? 196 : 230} y={isOneway ? 62 : 38} textAnchor="middle" fontSize="11" fontWeight="700" fill="#061A17" fontFamily="var(--font-mono)">3</text>
-
-        <circle cx={isOneway ? 276 : 196} cy={isOneway ? 28 : 74} r="11" fill="#FBBF24" stroke="var(--surface)" strokeWidth="2.5" />
-        <text x={isOneway ? 276 : 196} y={isOneway ? 32 : 78} textAnchor="middle" fontSize="11" fontWeight="700" fill="#0B0E14" fontFamily="var(--font-mono)">4</text>
-      </svg>
-    </div>
-  );
-}
-
 const BucketList = ({
   list,
   selectedIdx,
@@ -262,8 +224,8 @@ const BucketList = ({
         <div className="bucket-head-row">
           <div className="bucket-title-group">
             <h1 className="dock-title">Route Studio</h1>
-            <span className={`badge num ${isFull ? 'badge-danger' : 'badge-accent'}`}>
-              {count} / {MAX_STOPS}
+            <span className={`bucket-count num${isFull ? ' is-full' : ''}`}>
+              {count}/{MAX_STOPS}
             </span>
           </div>
 
@@ -307,8 +269,8 @@ const BucketList = ({
           )}
 
           {onSuggestStops && (
-            <button type="button" className="btn btn-teal btn-sm" onClick={onSuggestStops}>
-              <Waypoints size={14} strokeWidth={1.75} /> AI Suggest
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onSuggestStops}>
+              <Waypoints size={14} strokeWidth={1.5} /> AI plan
             </button>
           )}
         </div>
@@ -331,30 +293,28 @@ const BucketList = ({
       <div className="dock-scroll">
         {count === 0 ? (
           <div className="workbench-empty">
-            <LoopPreviewDiagram mode={mode} />
-
             <div className="workbench-empty-copy">
               <h2>
                 {mode === 'oneway'
-                  ? 'Plan your route start to end'
+                  ? 'Plan a one-way route'
                   : 'Plan one clean loop'}
               </h2>
               <p>
-                Search places above, describe a trip, or start near you.
+                Search stops above, describe a trip in plain words, or pull places around your location.
               </p>
             </div>
 
             <div className="starter-list">
               {onDescribeTrip && (
                 <button type="button" className="starter-card" onClick={onDescribeTrip}>
-                  <span className="starter-icon starter-icon-accent">
-                    <MapPinPlus size={16} strokeWidth={1.75} />
+                  <span className="starter-icon">
+                    <MapPinPlus size={16} strokeWidth={1.5} />
                   </span>
                   <span className="starter-text">
                     <strong>Describe a trip</strong>
-                    <small>e.g. 1-day cafes &amp; forts in Kochi</small>
+                    <small>e.g. 1-day cafes and forts in Kochi</small>
                   </span>
-                  <ChevronRight size={16} strokeWidth={1.75} style={{ color: 'var(--muted)' }} />
+                  <ChevronRight size={15} strokeWidth={1.5} className="starter-chevron" style={{ color: 'var(--muted)' }} />
                 </button>
               )}
 
@@ -365,14 +325,14 @@ const BucketList = ({
                   onClick={onDetectLocation}
                   disabled={locating}
                 >
-                  <span className="starter-icon starter-icon-teal">
-                    {locating ? <span className="spinner" /> : <Locate size={16} strokeWidth={1.75} />}
+                  <span className="starter-icon starter-icon-blue">
+                    {locating ? <span className="spinner" /> : <Locate size={16} strokeWidth={1.5} />}
                   </span>
                   <span className="starter-text">
                     <strong>Explore nearby</strong>
                     <small>Find stops around your location</small>
                   </span>
-                  <ChevronRight size={16} strokeWidth={1.75} style={{ color: 'var(--muted)' }} />
+                  <ChevronRight size={15} strokeWidth={1.5} className="starter-chevron" style={{ color: 'var(--muted)' }} />
                 </button>
               )}
             </div>
@@ -437,11 +397,11 @@ const BucketList = ({
         </div>
         <button
           type="button"
-          className="btn btn-accent btn-lg btn-block"
+          className="btn btn-primary btn-lg btn-block"
           onClick={onOptimize}
           disabled={!canOptimize}
         >
-          {loading ? <span className="spinner" /> : <Route size={16} strokeWidth={1.75} />}
+          {loading ? <span className="spinner" /> : <Route size={16} strokeWidth={1.5} />}
           {loading ? 'Optimizing…' : 'Optimize route'}
         </button>
       </div>

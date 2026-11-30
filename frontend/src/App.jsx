@@ -1,7 +1,13 @@
-import { useState, useCallback } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Component, useState, useCallback, useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import { useAuth, SignIn, SignUp } from '@clerk/react';
+import {
+  ClerkProvider,
+  useAuth,
+  SignIn,
+  SignUp,
+  AuthenticateWithRedirectCallback,
+} from '@clerk/react';
 import { Compass } from 'lucide-react';
 import Landing from './pages/Landing';
 import Planner from './pages/Planner';
@@ -13,16 +19,24 @@ import ProtectedRoute from './components/ProtectedRoute';
 import Splash from './components/Splash';
 import AppBar from './components/AppBar';
 import Logo from './components/Logo';
+import { peekAuthReturnTo, consumeAuthReturnTo } from './lib/authRedirect';
 import './pages/Auth.css';
+
+const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+
+if (!PUBLISHABLE_KEY) {
+  throw new Error('Missing VITE_CLERK_PUBLISHABLE_KEY in .env');
+}
 
 const CLERK_DARK_APPEARANCE = {
   variables: {
-    colorPrimary: '#4D8BFF',
-    colorBackground: '#121721',
-    colorInputBackground: '#1A2130',
-    colorText: '#F2F5F9',
-    colorTextSecondary: '#B4BECE',
-    colorNeutral: '#F2F5F9',
+    colorPrimary: '#00FF85',
+    colorTextOnPrimaryBackground: '#0D0D0D',
+    colorBackground: '#141416',
+    colorInputBackground: '#1B1B1E',
+    colorText: '#FFFFFF',
+    colorTextSecondary: '#B8B8C2',
+    colorNeutral: '#FFFFFF',
     borderRadius: '8px',
     fontFamily: 'inherit',
   },
@@ -35,14 +49,121 @@ const CLERK_DARK_APPEARANCE = {
     card: {
       backgroundColor: 'var(--surface)',
     },
+    formButtonPrimary: {
+      backgroundColor: '#00FF85',
+      color: '#0D0D0D',
+    },
   },
 };
 
+class AppErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error) {
+    console.error('App render error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="page-center-state" style={{ minHeight: '100dvh', background: 'var(--bg)' }}>
+          <div style={{ textAlign: 'center', maxWidth: 400, padding: 24 }}>
+            <h1 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', marginBottom: 8 }}>
+              Something went wrong
+            </h1>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16 }}>
+              Please reload the page to continue.
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => window.location.replace('/')}
+            >
+              Return home
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function ClerkProviderWithRoutes({ children }) {
+  const navigate = useNavigate();
+  const routerPush = useCallback((to) => navigate(to), [navigate]);
+  const routerReplace = useCallback((to) => navigate(to, { replace: true }), [navigate]);
+
+  return (
+    <ClerkProvider
+      publishableKey={PUBLISHABLE_KEY}
+      routerPush={routerPush}
+      routerReplace={routerReplace}
+      signInUrl="/sign-in"
+      signUpUrl="/sign-up"
+      signInFallbackRedirectUrl="/plan"
+      signUpFallbackRedirectUrl="/plan"
+    >
+      {children}
+    </ClerkProvider>
+  );
+}
+
+function SSOCallback() {
+  const { isLoaded, isSignedIn } = useAuth();
+  const navigate = useNavigate();
+  const returnTarget = peekAuthReturnTo() || '/plan';
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) return undefined;
+    const timer = window.setTimeout(() => {
+      const target = consumeAuthReturnTo() || '/plan';
+      navigate(target, { replace: true });
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [isLoaded, isSignedIn, navigate]);
+
+  return (
+    <>
+      <Splash />
+      <AuthenticateWithRedirectCallback
+        signInFallbackRedirectUrl={returnTarget}
+        signUpFallbackRedirectUrl={returnTarget}
+      />
+    </>
+  );
+}
+
 function AuthShell({ children }) {
   const { isSignedIn, isLoaded } = useAuth();
-  const { state } = useLocation();
-  if (isLoaded && isSignedIn) {
-    return <Navigate to={state?.from || '/plan'} replace state={state?.resumeState} />;
+  const { state, pathname, hash } = useLocation();
+  const navigate = useNavigate();
+  const isSsoCallback = pathname.includes('sso-callback') || hash.includes('sso-callback');
+  const returnTarget = state?.from || peekAuthReturnTo() || '/plan';
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) return undefined;
+    if (!isSsoCallback) {
+      consumeAuthReturnTo();
+      return undefined;
+    }
+    // Safety fallback if Clerk finishes SSO callback without triggering navigation.
+    const timer = window.setTimeout(() => {
+      const target = state?.from || consumeAuthReturnTo() || '/plan';
+      navigate(target, { replace: true, state: state?.resumeState });
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [isLoaded, isSignedIn, isSsoCallback, navigate, state]);
+
+  if (isLoaded && isSignedIn && !isSsoCallback) {
+    return <Navigate to={returnTarget} replace state={state?.resumeState} />;
   }
 
   return (
@@ -84,12 +205,18 @@ function AuthShell({ children }) {
   );
 }
 
-function AppRoutes({ bucketList, setBucketList }) {
+function AppRoutes({ bucketList, setBucketList, activeTrip, setActiveTrip }) {
+  const { state } = useLocation();
+  const authReturnTarget = state?.from || peekAuthReturnTo() || '/plan';
+
   const restoreStops = useCallback(
-    (stops) => {
+    (stops, tripMeta) => {
+      if (tripMeta?.id) {
+        setActiveTrip(tripMeta);
+      }
       if (!Array.isArray(stops) || stops.length === 0) return;
       setBucketList((prev) => {
-        if (prev.length > 0) return prev;
+        if (prev.length > 0 && !tripMeta?.id) return prev;
         return stops.map((s) => ({
           name: s.name,
           lat: Number(s.lat),
@@ -99,7 +226,7 @@ function AppRoutes({ bucketList, setBucketList }) {
         }));
       });
     },
-    [setBucketList]
+    [setBucketList, setActiveTrip]
   );
 
   return (
@@ -120,14 +247,14 @@ function AppRoutes({ bucketList, setBucketList }) {
           },
           success: {
             iconTheme: {
-              primary: '#2DD4BF',
-              secondary: '#0B0E14',
+              primary: '#00FF85',
+              secondary: '#0D0D0D',
             },
           },
           error: {
             iconTheme: {
-              primary: '#F87171',
-              secondary: '#0B0E14',
+              primary: '#FF0099',
+              secondary: '#FFFFFF',
             },
           },
         }}
@@ -143,8 +270,9 @@ function AppRoutes({ bucketList, setBucketList }) {
               <SignIn
                 routing="path"
                 path="/sign-in"
-                fallbackRedirectUrl="/plan"
-                signUpFallbackRedirectUrl="/plan"
+                signUpUrl="/sign-up"
+                fallbackRedirectUrl={authReturnTarget}
+                signUpFallbackRedirectUrl={authReturnTarget}
                 appearance={CLERK_DARK_APPEARANCE}
               />
             </AuthShell>
@@ -157,13 +285,15 @@ function AppRoutes({ bucketList, setBucketList }) {
               <SignUp
                 routing="path"
                 path="/sign-up"
-                fallbackRedirectUrl="/plan"
-                signInFallbackRedirectUrl="/plan"
+                signInUrl="/sign-in"
+                fallbackRedirectUrl={authReturnTarget}
+                signInFallbackRedirectUrl={authReturnTarget}
                 appearance={CLERK_DARK_APPEARANCE}
               />
             </AuthShell>
           )}
         />
+        <Route path="/sso-callback" element={<SSOCallback />} />
 
         <Route path="/login" element={<Navigate to="/sign-in" replace />} />
         <Route path="/register" element={<Navigate to="/sign-up" replace />} />
@@ -172,7 +302,12 @@ function AppRoutes({ bucketList, setBucketList }) {
           path="/plan"
           element={
             <ProtectedRoute>
-              <Planner bucketList={bucketList} setBucketList={setBucketList} />
+              <Planner
+                bucketList={bucketList}
+                setBucketList={setBucketList}
+                activeTrip={activeTrip}
+                setActiveTrip={setActiveTrip}
+              />
             </ProtectedRoute>
           }
         />
@@ -180,7 +315,7 @@ function AppRoutes({ bucketList, setBucketList }) {
           path="/result"
           element={
             <ProtectedRoute>
-              <Result onRestoreStops={restoreStops} />
+              <Result onRestoreStops={restoreStops} onTripSaved={setActiveTrip} />
             </ProtectedRoute>
           }
         />
@@ -188,7 +323,7 @@ function AppRoutes({ bucketList, setBucketList }) {
           path="/itinerary"
           element={
             <ProtectedRoute>
-              <SmartItinerary />
+              <SmartItinerary onTripSaved={setActiveTrip} />
             </ProtectedRoute>
           }
         />
@@ -196,7 +331,7 @@ function AppRoutes({ bucketList, setBucketList }) {
           path="/trips"
           element={
             <ProtectedRoute>
-              <MyTrips />
+              <MyTrips onTripSync={setActiveTrip} />
             </ProtectedRoute>
           }
         />
@@ -210,10 +345,20 @@ function AppRoutes({ bucketList, setBucketList }) {
 
 function App() {
   const [bucketList, setBucketList] = useState([]);
+  const [activeTrip, setActiveTrip] = useState({ id: null, title: null, isShared: false });
 
   return (
     <Router>
-      <AppRoutes bucketList={bucketList} setBucketList={setBucketList} />
+      <ClerkProviderWithRoutes>
+        <AppErrorBoundary>
+          <AppRoutes
+            bucketList={bucketList}
+            setBucketList={setBucketList}
+            activeTrip={activeTrip}
+            setActiveTrip={setActiveTrip}
+          />
+        </AppErrorBoundary>
+      </ClerkProviderWithRoutes>
     </Router>
   );
 }

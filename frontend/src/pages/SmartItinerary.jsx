@@ -10,7 +10,7 @@ import TripChat from '../components/TripChat';
 import { useApi, errorMessage } from '../lib/api';
 import { buildGoogleMapsUrl } from '../utils/mapsExport';
 
-const SmartItinerary = () => {
+const SmartItinerary = ({ onTripSaved }) => {
   const { state } = useLocation();
   const navigate = useNavigate();
   const api = useApi();
@@ -26,13 +26,15 @@ const SmartItinerary = () => {
       if (!saved.id) return;
       try {
         await api.delete(`/api/trips/${saved.id}/share?deleteChat=${Boolean(deleteChat)}`);
-        setSaved((prev) => ({ ...prev, isShared: false }));
+        const next = { ...saved, isShared: false };
+        setSaved(next);
+        onTripSaved?.(next);
         toast.success('Public sharing turned off');
       } catch (err) {
         toast.error(errorMessage(err, 'Could not turn off sharing'));
       }
     },
-    [api, saved.id]
+    [api, saved, onTripSaved]
   );
 
   useEffect(() => {
@@ -40,6 +42,30 @@ const SmartItinerary = () => {
       navigate('/plan', { replace: true });
     }
   }, [state, navigate]);
+
+  // Auto-persist generated itinerary so joined viewers receive trip:updated live.
+  useEffect(() => {
+    const tripId = state?.tripId;
+    const locs = Array.isArray(state?.locations) ? state.locations : [];
+    const itin = Array.isArray(state?.itinerary) ? state.itinerary : [];
+    if (!tripId || !locs.length || !itin.length) return;
+    api
+      .put(`/api/trips/${tripId}`, {
+        snapshot: {
+          locations: locs,
+          totalDistanceKm: Number(state?.totalDistanceKm ?? 0),
+          mode: state?.mode === 'oneway' ? 'oneway' : 'roundtrip',
+          matrix: Array.isArray(state?.matrix) ? state.matrix : [],
+          durationMatrix: Array.isArray(state?.durationMatrix) ? state.durationMatrix : [],
+          estimatedMatrix: Array.isArray(state?.estimatedMatrix) ? state.estimatedMatrix : null,
+          routeGeometry: Array.isArray(state?.routeGeometry) ? state.routeGeometry : [],
+          itinerary: itin,
+          settings: state?.settings || {},
+        },
+      })
+      .catch((err) => console.warn('[SmartItinerary] auto-save snapshot failed:', err));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const {
     itinerary = [],
@@ -65,6 +91,7 @@ const SmartItinerary = () => {
         durationMatrix,
         estimatedMatrix,
         routeGeometry,
+        itinerary,
         settings,
         tripId: saved.id,
         title: saved.title,
@@ -105,9 +132,18 @@ const SmartItinerary = () => {
             )}
             <SaveShareButtons
               tripId={saved.id}
-              defaultTitle={`${locations[0].name} trip`}
-              onSaved={setSaved}
-              onShared={(flag) => setSaved((prev) => ({ ...prev, isShared: flag }))}
+              defaultTitle={locations[0]?.name ? `${locations[0].name} trip` : 'Group trip plan'}
+              onSaved={(next) => {
+                setSaved(next);
+                onTripSaved?.(next);
+              }}
+              onShared={(flag) => {
+                setSaved((prev) => {
+                  const next = { ...prev, isShared: flag };
+                  onTripSaved?.(next);
+                  return next;
+                });
+              }}
               getSnapshot={() => ({
                 locations,
                 totalDistanceKm,

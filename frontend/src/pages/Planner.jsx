@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import toast from 'react-hot-toast';
@@ -8,13 +8,17 @@ import Map from '../components/Map';
 import AppBar from '../components/AppBar';
 import Logo from '../components/Logo';
 import WorkspaceDock from '../components/WorkspaceDock';
+import SaveShareButtons from '../components/SaveShareButtons';
+import TripChat from '../components/TripChat';
 import { AIChooserModal, NaturalPlanModal, AutofillModal } from '../components/modals/AIModals';
 import { streamAIPlan } from '../lib/aiPlanStream';
+import { useApi, errorMessage } from '../lib/api';
 
 const RADIUS_OPTIONS = [0, 5, 10, 25, 50, 100];
 const BASE_URL = import.meta.env.VITE_API_URL || '';
 
-const Planner = ({ bucketList, setBucketList }) => {
+const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
+  const authApi = useApi();
   const [loading, setLoading] = useState(false);
   const [userLocation, setUserLocation] = useState(null);
   const [locating, setLocating] = useState(false);
@@ -42,6 +46,70 @@ const Planner = ({ bucketList, setBucketList }) => {
 
   const navigate = useNavigate();
   const location = useLocation();
+
+  const draftKey = useMemo(
+    () =>
+      JSON.stringify({
+        id: activeTrip?.id || null,
+        mode: routeMode,
+        stops: bucketList.map((l) => [l.name || 'Unknown', Number(l.lat), Number(l.lng)]),
+      }),
+    [activeTrip?.id, routeMode, bucketList]
+  );
+  const lastSyncedKeyRef = useRef(draftKey);
+
+  const buildDraftSnapshot = useCallback(
+    () => ({
+      locations: bucketList.map((loc, idx) => ({
+        name: loc.name || 'Unknown',
+        lat: Number(loc.lat),
+        lng: Number(loc.lng),
+        id: loc.id,
+        reason: loc.description || loc.reason,
+        originalIdx: idx,
+      })),
+      totalDistanceKm: 0,
+      mode: routeMode,
+      matrix: [],
+      durationMatrix: [],
+      estimatedMatrix: [],
+      routeGeometry: [],
+    }),
+    [bucketList, routeMode]
+  );
+
+  useEffect(() => {
+    if (!activeTrip?.id) {
+      lastSyncedKeyRef.current = draftKey;
+      return undefined;
+    }
+    if (draftKey === lastSyncedKeyRef.current) return undefined;
+
+    const timer = window.setTimeout(async () => {
+      try {
+        await authApi.put(`/api/trips/${activeTrip.id}`, { snapshot: buildDraftSnapshot() });
+        lastSyncedKeyRef.current = draftKey;
+      } catch (err) {
+        console.error('Live studio sync failed:', err.response?.data || err.message);
+      }
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [activeTrip?.id, draftKey, authApi, buildDraftSnapshot]);
+
+  const handleRevokeShare = useCallback(
+    async (deleteChat) => {
+      if (!activeTrip?.id) return;
+      try {
+        await authApi.delete(`/api/trips/${activeTrip.id}/share?deleteChat=${Boolean(deleteChat)}`);
+        setActiveTrip((prev) => ({ ...prev, isShared: false }));
+        toast.success('Public sharing turned off');
+      } catch (err) {
+        toast.error(errorMessage(err, 'Could not turn off sharing'));
+      }
+    },
+    [authApi, activeTrip?.id, setActiveTrip]
+  );
 
   useEffect(() => () => nlAbortRef.current?.abort(), []);
 
@@ -121,6 +189,9 @@ const Planner = ({ bucketList, setBucketList }) => {
           durationMatrix: res.data.durationMatrix,
           estimatedMatrix: res.data.estimatedMatrix,
           routeGeometry: res.data.routeGeometry,
+          tripId: activeTrip?.id ?? null,
+          title: activeTrip?.title ?? null,
+          isShared: Boolean(activeTrip?.isShared),
         },
       });
     } catch (err) {
@@ -318,6 +389,9 @@ const Planner = ({ bucketList, setBucketList }) => {
           durationMatrix: previewSnapshot.durationMatrix || [],
           estimatedMatrix: previewSnapshot.estimatedMatrix || null,
           routeGeometry: previewSnapshot.routeGeometry || [],
+          tripId: activeTrip?.id ?? null,
+          title: activeTrip?.title ?? null,
+          isShared: Boolean(activeTrip?.isShared),
         },
       });
       return;
@@ -362,6 +436,22 @@ const Planner = ({ bucketList, setBucketList }) => {
               <Link to="/trips" className="nav-link">My trips</Link>
             </nav>
           </>
+        )}
+        right={(
+          <SaveShareButtons
+            tripId={activeTrip?.id}
+            defaultTitle={bucketList[0]?.name ? `${bucketList[0].name} trip` : 'Group trip plan'}
+            onSaved={(next) => {
+              lastSyncedKeyRef.current = JSON.stringify({
+                id: next.id || null,
+                mode: routeMode,
+                stops: bucketList.map((l) => [l.name || 'Unknown', Number(l.lat), Number(l.lng)]),
+              });
+              setActiveTrip(next);
+            }}
+            onShared={(flag) => setActiveTrip((prev) => ({ ...prev, isShared: flag }))}
+            getSnapshot={buildDraftSnapshot}
+          />
         )}
       />
 
@@ -506,6 +596,13 @@ const Planner = ({ bucketList, setBucketList }) => {
           }}
         />
       )}
+
+      <TripChat
+        tripId={activeTrip?.id}
+        isShared={activeTrip?.isShared}
+        hasRadius={Boolean(userLocation)}
+        onRevokeShare={handleRevokeShare}
+      />
     </div>
   );
 };

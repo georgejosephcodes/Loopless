@@ -22,12 +22,12 @@
   transform-origin: 50% 100%;
   animation: pinEnter var(--duration-default) var(--ease-spring);
   transition: transform var(--duration-fast) var(--ease-spring), filter var(--duration-fast) var(--ease-out);
-  filter: drop-shadow(0 2px 4px rgba(13, 16, 20, 0.25));
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
 }
 
 .map-pin-inner.is-selected svg {
-  transform: scale(1.18) translateY(-2px);
-  filter: drop-shadow(0 6px 12px rgba(22, 82, 240, 0.35));
+  transform: scale(1.16) translateY(-2px);
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.72));
 }
 
 .map-pin-tooltip {
@@ -49,18 +49,18 @@
 .map-radius-dim {
   position: absolute;
   inset: 0;
-  background: rgba(13, 16, 20, 0.28);
+  background: rgba(0, 0, 0, 0.36);
   pointer-events: none;
   z-index: 399;
 }
 
 .leaflet-container {
   font-family: var(--font-sans);
-  background: #0B0E14;
+  background: #0D0D0D;
 }
 
-.atlas-tiles-dark {
-  filter: invert(100%) hue-rotate(180deg) brightness(86%) contrast(95%) grayscale(24%);
+.atlas-tiles-dark .leaflet-tile {
+  filter: invert(100%) hue-rotate(180deg) brightness(96%) contrast(104%) grayscale(42%);
 }
 
 .leaflet-control-attribution {

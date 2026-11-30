@@ -28,6 +28,7 @@ const ItineraryView = ({
   totalDistanceKm = 0,
   title,
   subtitle,
+  dockNav = null,
 }) => {
   const [selectedIdx, setSelectedIdx] = useState(null);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -130,6 +131,8 @@ const ItineraryView = ({
           locations={locations}
           routePath={locations}
           roadPath={routeGeometry}
+          showPreviewLine
+          mode={mode}
           selectedIndex={selectedIdx}
           onSelectStop={(idx) => setSelectedIdx((prev) => (prev === idx ? null : idx))}
           dockCollapsed={dockCollapsed}
@@ -171,6 +174,7 @@ const ItineraryView = ({
                 </div>
               </div>
               {subtitle && <p className="dock-sub">{subtitle}</p>}
+              {dockNav}
             </div>
 
             {notesOpen && (

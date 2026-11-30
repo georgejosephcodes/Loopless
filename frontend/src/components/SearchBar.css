@@ -17,7 +17,7 @@
 }
 
 .search-box:hover:not(.is-disabled) {
-  border-color: var(--muted);
+  border-color: var(--hover-accent-border);
 }
 
 .search-box.is-focused {
@@ -97,7 +97,7 @@
 
 .search-item:hover,
 .search-item.is-highlighted {
-  background: var(--subtle);
+  background: var(--hover-accent-soft);
 }
 
 .search-item-icon {

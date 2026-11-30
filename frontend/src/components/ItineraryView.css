@@ -73,10 +73,8 @@
 }
 
 .day-badge {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text);
 }
 
@@ -102,7 +100,7 @@
 }
 
 button.it-row:hover {
-  background: var(--subtle);
+  background: var(--hover-accent-soft);
 }
 
 button.it-row.is-selected {
@@ -197,11 +195,11 @@ button.it-row.is-selected {
 }
 
 .visit-option:hover:not(:disabled) {
-  background: var(--subtle);
+  background: var(--hover-accent-soft);
 }
 
 .visit-option.is-selected {
-  background: var(--accent-soft);
+  background: var(--neon-soft);
 }
 
 .visit-radio {
@@ -215,7 +213,7 @@ button.it-row.is-selected {
 }
 
 .visit-option.is-selected .visit-radio {
-  border-color: var(--accent);
+  border-color: var(--neon);
 }
 
 .visit-option.is-selected .visit-radio::after {
@@ -223,7 +221,7 @@ button.it-row.is-selected {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--neon);
 }
 
 .custom-stops-list {

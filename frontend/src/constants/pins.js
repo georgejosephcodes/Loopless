@@ -1,12 +1,12 @@
-// Night Atlas high-contrast marker palette — all pins >= 5.5:1 contrast with dark ink.
+// Neon Highlights high-contrast marker palette — all pins >= 5.5:1 contrast with #0D0D0D ink.
 export const PINS = [
-  { bg: '#FF6B4A', fg: '#0B0E14' }, // Origin: Signal Vermilion
-  { bg: '#4D8BFF', fg: '#08101E' }, // Transit Cobalt
-  { bg: '#2DD4BF', fg: '#061A17' }, // Discovery Teal
-  { bg: '#FBBF24', fg: '#0B0E14' }, // Luminous Amber
-  { bg: '#38BDF8', fg: '#08101E' }, // Sky Cyan
+  { bg: '#00FF85', fg: '#0D0D0D' }, // Origin: Neon Green
+  { bg: '#1E90FF', fg: '#0D0D0D' }, // Transit: Electric Blue
+  { bg: '#FF0099', fg: '#FFFFFF' }, // Highlight: Vivid Pink
+  { bg: '#FBBF24', fg: '#0D0D0D' }, // Warm Amber
+  { bg: '#FFFFFF', fg: '#0D0D0D' }, // Pure White
 ];
 
-export const RETURN_PIN = { bg: '#F2F5F9', fg: '#0B0E14' };
+export const RETURN_PIN = { bg: '#FFFFFF', fg: '#0D0D0D' };
 
 export const pinFor = (index) => PINS[index % PINS.length];

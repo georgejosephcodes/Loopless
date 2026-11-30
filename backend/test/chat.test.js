@@ -511,3 +511,45 @@ test('participants-updated excludes evicted users immediately and evicted socket
   }
 });
 
+test('Studio draft trip with 0 stops can be created, shared, and live-updated with stops', async () => {
+  const { token: ownerToken } = await testEnv.createClerkUser('studio-owner', { name: 'Studio Owner' });
+  const { token: viewerToken } = await testEnv.createClerkUser('studio-viewer', { name: 'Studio Viewer' });
+
+  const createRes = await request(app)
+    .post('/api/trips')
+    .set('Authorization', `Bearer ${ownerToken}`)
+    .send({ title: 'Draft Trip', snapshot: { locations: [], totalDistanceKm: 0, mode: 'roundtrip' } });
+  assert.equal(createRes.status, 201);
+  const tripId = createRes.body.id;
+
+  const shareRes = await request(app)
+    .post(`/api/trips/${tripId}/share`)
+    .set('Authorization', `Bearer ${ownerToken}`);
+  assert.equal(shareRes.status, 200);
+
+  const viewerSock = await connectAuthSocket(viewerToken);
+  try {
+    const jP = waitForEvent(viewerSock, 'room-joined');
+    viewerSock.emit('join-room', { shareToken: shareRes.body.shareToken });
+    await jP;
+
+    const updatedP = waitForEvent(viewerSock, 'trip:updated');
+    const putRes = await request(app)
+      .put(`/api/trips/${tripId}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        snapshot: {
+          locations: [{ name: 'Fort Kochi', lat: 9.9658, lng: 76.2421 }],
+          totalDistanceKm: 0,
+          mode: 'roundtrip',
+        },
+      });
+    assert.equal(putRes.status, 200);
+    const updated = await updatedP;
+    assert.equal(updated.snapshot.locations.length, 1);
+    assert.equal(updated.snapshot.locations[0].name, 'Fort Kochi');
+  } finally {
+    viewerSock.close();
+  }
+});
+

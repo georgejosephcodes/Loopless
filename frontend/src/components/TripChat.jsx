@@ -17,6 +17,7 @@ import {
 import { useAuth } from '@clerk/react';
 import Modal from './Modal';
 import { useTripChat } from '../hooks/useTripChat';
+import { saveAuthReturnTo } from '../lib/authRedirect';
 import './TripChat.css';
 
 function formatTime(iso) {
@@ -30,6 +31,7 @@ function TripChatInner({
   tripId,
   shareToken,
   isShared = false,
+  hasRadius = false,
   onRevokeShare,
   onTripUpdated,
   onShareRevoked,
@@ -93,7 +95,7 @@ function TripChatInner({
     <>
       <button
         type="button"
-        className={`trip-chat-fab${isOpen ? ' is-open' : ''}`}
+        className={`trip-chat-fab${isOpen ? ' is-open' : ''}${hasRadius ? ' has-radius' : ''}`}
         onClick={toggleOpen}
         aria-expanded={isOpen}
         aria-label={isOpen ? 'Close trip chat' : 'Open trip chat'}
@@ -197,7 +199,8 @@ function TripChatInner({
               </p>
               <Link
                 to="/sign-in"
-                state={{ from: location.pathname }}
+                state={{ from: `${location.pathname}${location.search || ''}` }}
+                onClick={() => saveAuthReturnTo(`${location.pathname}${location.search || ''}`)}
                 className="btn btn-primary btn-sm"
                 style={{ textDecoration: 'none' }}
               >
@@ -213,7 +216,7 @@ function TripChatInner({
               </div>
               <h3>Save trip to start chat</h3>
               <p>
-                Save this route first to open its live chat room and share a read-only link with friends.
+                Click Save or Share in the top bar to open a live chat room and invite friends — then add or remove stops together.
               </p>
             </div>
           )}

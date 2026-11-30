@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Eye, Compass, ExternalLink, X } from 'lucide-react';
+import { Eye, Compass, ExternalLink, X, MapPin, Route, CalendarClock } from 'lucide-react';
 import RouteMap from '../components/Map';
 import ItineraryView from '../components/ItineraryView';
 import AppBar from '../components/AppBar';
@@ -12,15 +12,23 @@ import WorkspaceDock from '../components/WorkspaceDock';
 import TripChat from '../components/TripChat';
 import { BrokenLinkIllustration, LostCompassIllustration } from '../components/Illustrations';
 import api from '../lib/api';
-import { buildPathWithDistances } from '../utils/route';
+import { buildPathWithDistances, calcTotalDriveSeconds, formatDriveMins } from '../utils/route';
 import { buildGoogleMapsUrl } from '../utils/mapsExport';
+
+const STAGE_TABS = [
+  { id: 'plan', label: 'Plan', icon: <MapPin size={13} strokeWidth={1.75} /> },
+  { id: 'result', label: 'Optimized', icon: <Route size={13} strokeWidth={1.75} /> },
+  { id: 'itinerary', label: 'Itinerary', icon: <CalendarClock size={13} strokeWidth={1.75} /> },
+];
 
 const SharedTrip = () => {
   const { token } = useParams();
   const [trip, setTrip] = useState(null);
   const [status, setStatus] = useState('loading');
+  const [view, setView] = useState('plan');
   const [selectedIdx, setSelectedIdx] = useState(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const prevCapsRef = useRef({ hasOptimized: false, hasItinerary: false });
 
   useEffect(() => {
     let cancelled = false;
@@ -28,6 +36,11 @@ const SharedTrip = () => {
       .get(`/api/shared/${encodeURIComponent(token)}`)
       .then(({ data }) => {
         if (!cancelled) {
+          const snap = data?.snapshot;
+          const opt = Boolean(Array.isArray(snap?.matrix) && snap.matrix.length > 0);
+          const itin = Boolean(Array.isArray(snap?.itinerary) && snap.itinerary.length > 0);
+          prevCapsRef.current = { hasOptimized: opt, hasItinerary: itin };
+          setView(itin ? 'itinerary' : opt ? 'result' : 'plan');
           setTrip(data);
           setStatus('ready');
         }
@@ -45,19 +58,81 @@ const SharedTrip = () => {
   const snapshot = trip?.snapshot;
   const locations = useMemo(() => snapshot?.locations ?? [], [snapshot]);
   const totalDistanceKm = Number(snapshot?.totalDistanceKm ?? 0);
+  const hasOptimized = Array.isArray(snapshot?.matrix) && snapshot.matrix.length > 0;
   const hasItinerary = Array.isArray(snapshot?.itinerary) && snapshot.itinerary.length > 0;
   const mode = snapshot?.mode === 'oneway' ? 'oneway' : 'roundtrip';
 
-  const stops = useMemo(
-    () =>
-      buildPathWithDistances(locations, snapshot?.matrix ?? [], totalDistanceKm, {
-        mode,
-        estimatedMatrix: snapshot?.estimatedMatrix,
-      }),
-    [locations, snapshot, totalDistanceKm, mode]
+  const effectiveView =
+    view === 'itinerary' && hasItinerary
+      ? 'itinerary'
+      : view === 'result' && hasOptimized
+        ? 'result'
+        : view === 'plan'
+          ? 'plan'
+          : hasItinerary
+            ? 'itinerary'
+            : hasOptimized
+              ? 'result'
+              : 'plan';
+
+  const planLocations = useMemo(() => {
+    if (!locations.length) return [];
+    const hasOriginal = locations.every((l) => typeof l.originalIdx === 'number' && Number.isFinite(l.originalIdx));
+    return hasOriginal ? [...locations].sort((a, b) => a.originalIdx - b.originalIdx) : locations;
+  }, [locations]);
+
+  const activeLocations = effectiveView === 'plan' ? planLocations : locations;
+
+  const stops = useMemo(() => {
+    if (effectiveView === 'plan') {
+      return buildPathWithDistances(planLocations, [], 0, { mode });
+    }
+    return buildPathWithDistances(locations, snapshot?.matrix ?? [], totalDistanceKm, {
+      mode,
+      estimatedMatrix: snapshot?.estimatedMatrix,
+    });
+  }, [effectiveView, planLocations, locations, snapshot, totalDistanceKm, mode]);
+
+  const totalDriveSeconds = useMemo(
+    () => (effectiveView === 'result' ? calcTotalDriveSeconds(locations, snapshot?.durationMatrix, mode) : 0),
+    [effectiveView, locations, snapshot, mode]
   );
 
-  const googleMapsUrl = useMemo(() => buildGoogleMapsUrl(locations, mode), [locations, mode]);
+  const googleMapsUrl = useMemo(() => buildGoogleMapsUrl(activeLocations, mode), [activeLocations, mode]);
+
+  const selectView = (nextView) => {
+    setView(nextView);
+    setSelectedIdx(null);
+  };
+
+  const isStageEnabled = (id) =>
+    id === 'plan' || (id === 'result' && hasOptimized) || (id === 'itinerary' && hasItinerary);
+
+  const renderViewSwitcher = (variant) => (
+    <nav
+      className={variant === 'appbar' ? 'appbar-nav' : 'shared-dock-nav'}
+      aria-label="Trip stages"
+    >
+      {STAGE_TABS.map(({ id, label, icon }) => {
+        const enabled = isStageEnabled(id);
+        const active = effectiveView === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            className={variant === 'appbar' ? `nav-link${active ? ' is-active' : ''}` : `chip${active ? ' is-active' : ''}`}
+            disabled={!enabled}
+            aria-pressed={active}
+            title={enabled ? `View ${label}` : 'Waiting for organizer to generate this stage'}
+            onClick={() => selectView(id)}
+          >
+            {icon}
+            <span>{label}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
 
   const handleRowClick = (i) => {
     const mapIndex = stops[i].isReturn ? 0 : i;
@@ -65,8 +140,22 @@ const SharedTrip = () => {
   };
 
   const handleTripUpdated = useCallback((payload) => {
+    const snap = payload?.snapshot;
+    if (snap) {
+      const opt = Boolean(Array.isArray(snap.matrix) && snap.matrix.length > 0);
+      const itin = Boolean(Array.isArray(snap.itinerary) && snap.itinerary.length > 0);
+      const prev = prevCapsRef.current;
+      if (!prev.hasItinerary && itin) {
+        setView('itinerary');
+      } else if (!prev.hasOptimized && opt) {
+        setView('result');
+      } else if (!opt && !itin) {
+        setView('plan');
+      }
+      prevCapsRef.current = { hasOptimized: opt, hasItinerary: itin };
+    }
     setTrip((prev) => (prev ? { ...prev, ...payload } : prev));
-    toast('Owner updated the route');
+    toast('Owner updated the trip', { id: 'live-trip-sync' });
   }, []);
 
   const handleShareRevoked = useCallback(() => {
@@ -81,10 +170,12 @@ const SharedTrip = () => {
           <>
             <Logo />
             <span className="badge badge-sky">
-              <Eye size={12} strokeWidth={1.75} /> Read only
+              <Eye size={12} strokeWidth={1.75} />
+              <span className="hide-mobile">Read only</span>
             </span>
           </>
         )}
+        center={status === 'ready' ? renderViewSwitcher('appbar') : null}
         right={(
           <>
             {status === 'ready' && googleMapsUrl && (
@@ -148,7 +239,7 @@ const SharedTrip = () => {
         </div>
       )}
 
-      {status === 'ready' && hasItinerary && (
+      {status === 'ready' && effectiveView === 'itinerary' && hasItinerary && (
         <ItineraryView
           itinerary={snapshot.itinerary}
           locations={locations}
@@ -158,16 +249,17 @@ const SharedTrip = () => {
           totalDistanceKm={totalDistanceKm}
           title={trip?.title || 'Shared trip'}
           subtitle={trip?.ownerName ? `Shared by ${trip.ownerName}` : 'Public read-only itinerary'}
+          dockNav={renderViewSwitcher('dock')}
         />
       )}
 
-      {status === 'ready' && !hasItinerary && (
+      {status === 'ready' && effectiveView !== 'itinerary' && (
         <main className="workspace">
           <div className="workspace-map">
             <RouteMap
-              locations={locations}
-              routePath={locations}
-              roadPath={snapshot.routeGeometry}
+              locations={activeLocations}
+              routePath={activeLocations}
+              roadPath={effectiveView === 'result' ? snapshot.routeGeometry : []}
               showPreviewLine
               mode={mode}
               selectedIndex={selectedIdx}
@@ -189,7 +281,7 @@ const SharedTrip = () => {
           <WorkspaceDock
             collapsed={dockCollapsed}
             onToggleCollapse={() => setDockCollapsed((c) => !c)}
-            reopenLabel="Trip Route"
+            reopenLabel={effectiveView === 'result' ? 'Route Summary' : 'Trip Plan'}
           >
             {({ collapseButton }) => (
               <>
@@ -200,27 +292,58 @@ const SharedTrip = () => {
                   </div>
                   <p className="dock-sub">
                     {trip?.ownerName ? `Shared by ${trip.ownerName}` : 'Public read-only route'}
+                    {' · '}
+                    {effectiveView === 'result'
+                      ? `${mode === 'oneway' ? 'One-way shortest path' : 'Round-trip shortest loop'} · ${locations.length} stops`
+                      : `${planLocations.length} stops · ${mode === 'oneway' ? 'One-way' : 'Round trip'}`}
                   </p>
+                  {renderViewSwitcher('dock')}
                 </div>
 
                 <div className="telemetry-grid">
-                  <StatTile label="Stops" value={locations.length} color="var(--origin-ink)" />
-                  <StatTile label="Distance" value={`${totalDistanceKm.toFixed(2)} km`} color="var(--accent-ink)" />
-                  <StatTile label="Mode" value={mode === 'oneway' ? 'One-way' : 'Loop'} />
+                  {effectiveView === 'result' ? (
+                    <>
+                      <StatTile label="Distance" value={`${totalDistanceKm.toFixed(2)} km`} />
+                      <StatTile label="Drive time" value={formatDriveMins(totalDriveSeconds)} />
+                      <StatTile label="Mode" value={mode === 'oneway' ? 'One-way' : 'Loop'} />
+                    </>
+                  ) : (
+                    <>
+                      <StatTile label="Stops" value={planLocations.length} color="var(--origin-ink)" />
+                      <StatTile label="Distance" value="Draft" color="var(--accent-ink)" />
+                      <StatTile label="Mode" value={mode === 'oneway' ? 'One-way' : 'Loop'} />
+                    </>
+                  )}
                 </div>
 
                 <div className="dock-scroll">
-                  <div
-                    style={{
-                      padding: '10px 16px',
-                      borderBottom: '1px solid var(--border)',
-                      fontSize: 12,
-                      color: 'var(--muted)',
-                    }}
-                  >
-                    Select a stop to highlight on the map
-                  </div>
-                  <RouteStops stops={stops} selectedIdx={selectedIdx} onSelect={handleRowClick} />
+                  {activeLocations.length === 0 ? (
+                    <div
+                      style={{
+                        padding: '24px 16px',
+                        fontSize: 13,
+                        color: 'var(--muted)',
+                        textAlign: 'center',
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      No stops added yet. The trip owner is picking places in Route Studio — join the chat to suggest stops.
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          padding: '10px 16px',
+                          borderBottom: '1px solid var(--border)',
+                          fontSize: 12,
+                          color: 'var(--muted)',
+                        }}
+                      >
+                        Select a stop to highlight on the map
+                      </div>
+                      <RouteStops stops={stops} selectedIdx={selectedIdx} onSelect={handleRowClick} />
+                    </>
+                  )}
                 </div>
               </>
             )}

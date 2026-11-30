@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MapContainer,
   Marker,
@@ -29,31 +29,45 @@ const GEOAPIFY_KEY = import.meta.env.VITE_GEOAPIFY_API_KEY;
 const RETINA = L.Browser.retina ? '@2x' : '';
 const MAX_CONCURRENT_TILES = 4;
 
-const getTileConfig = () => {
+const getTileProviders = () => {
+  const providers = [];
   if (GEOAPIFY_KEY) {
-    return {
+    providers.push({
+      id: 'geoapify',
       url: `https://maps.geoapify.com/v1/tile/dark-matter/{z}/{x}/{y}${RETINA}.png?apiKey=${GEOAPIFY_KEY}`,
-      subdomains: 'abc',
+      subdomains: '',
       className: '',
+      maxZoom: 20,
       attribution:
         'Powered by <a href="https://www.geoapify.com/">Geoapify</a> | &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    };
+    });
   }
-  // OpenStreetMap standard raster tiles styled for Night Atlas (no client API key required).
-  return {
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  providers.push({
+    id: 'carto-dark',
+    url: `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}${RETINA}.png`,
+    subdomains: 'abcd',
+    className: '',
+    maxZoom: 20,
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  });
+  providers.push({
+    id: 'osm-dark',
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
     subdomains: 'abc',
     className: 'atlas-tiles-dark',
+    maxZoom: 19,
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  };
+  });
+  return providers;
 };
 
-const ROUTE_COLOR = '#4D8BFF';
-const ROUTE_CASING = '#0B0E14';
-const PREVIEW_COLOR = '#828EA3';
-const USER_COLOR = '#38BDF8';
-const RADIUS_COLOR = '#2DD4BF';
+const ROUTE_COLOR = '#1E90FF';
+const ROUTE_CASING = '#0D0D0D';
+const PREVIEW_COLOR = '#8B8B96';
+const USER_COLOR = '#1E90FF';
+const RADIUS_COLOR = '#00FF85';
 
 // Concurrency-capped TileLayer with backoff retries to prevent tile bursts from dropping.
 const ThrottledTileLayer = L.TileLayer.extend({
@@ -119,8 +133,8 @@ const ThrottledTileLayer = L.TileLayer.extend({
       job.tile.onerror = () => {
         finish();
         if (this._abortedTiles.has(job.tile) || !this._map) return;
-        if (job.attempt < 3) {
-          const delay = 450 * (job.attempt + 1) + Math.floor(Math.random() * 250);
+        if (job.attempt < 1) {
+          const delay = 250 + Math.floor(Math.random() * 150);
           window.setTimeout(() => {
             if (!this._abortedTiles.has(job.tile) && this._map) {
               this._enqueueTile(job.tile, job.url, job.done, job.attempt + 1);
@@ -138,23 +152,46 @@ const ThrottledTileLayer = L.TileLayer.extend({
 
 function AtlasTiles() {
   const map = useMap();
-  const cfg = useMemo(() => getTileConfig(), []);
+  const providers = useMemo(() => getTileProviders(), []);
+  const [providerIdx, setProviderIdx] = useState(0);
+  const cfg = providers[Math.min(providerIdx, providers.length - 1)];
 
   useEffect(() => {
+    let errorCount = 0;
+    let loadedAny = false;
+    let switched = false;
+
     const layer = new ThrottledTileLayer(cfg.url, {
       attribution: cfg.attribution,
-      subdomains: cfg.subdomains,
+      ...(cfg.subdomains ? { subdomains: cfg.subdomains } : {}),
       className: cfg.className,
-      maxZoom: 19,
+      maxZoom: cfg.maxZoom,
       keepBuffer: 2,
       updateWhenIdle: true,
       updateWhenZooming: false,
     });
+
+    const handleTileLoad = () => {
+      loadedAny = true;
+    };
+
+    const handleTileError = () => {
+      errorCount += 1;
+      if (!switched && ((!loadedAny && errorCount >= 2) || errorCount >= 4) && providerIdx < providers.length - 1) {
+        switched = true;
+        setProviderIdx((i) => Math.min(i + 1, providers.length - 1));
+      }
+    };
+
+    layer.on('tileload', handleTileLoad);
+    layer.on('tileerror', handleTileError);
     layer.addTo(map);
     return () => {
+      layer.off('tileload', handleTileLoad);
+      layer.off('tileerror', handleTileError);
       layer.remove();
     };
-  }, [map, cfg]);
+  }, [map, cfg, providerIdx, providers.length]);
 
   return null;
 }
@@ -184,7 +221,11 @@ function AnimatedRouteLine({ coordinates, casingColor, strokeColor }) {
       path.style.transition = '';
     };
     path.addEventListener('transitionend', clearDash, { once: true });
-    return () => path.removeEventListener('transitionend', clearDash);
+    const fallbackTimer = window.setTimeout(clearDash, 650);
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      path.removeEventListener('transitionend', clearDash);
+    };
   }, [coordinates]);
 
   return (

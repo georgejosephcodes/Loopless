@@ -18,11 +18,11 @@ const Logo = ({ to = '/' }) => (
       />
       <path
         d="M19 7C19 12.523 14.523 17 9 17H6.5"
-        stroke="var(--origin)"
+        stroke="var(--neon)"
         strokeWidth="2.25"
         strokeLinecap="round"
       />
-      <circle cx="5" cy="17" r="2.5" fill="var(--origin)" />
+      <circle cx="5" cy="17" r="2.5" fill="var(--neon)" />
       <circle cx="19" cy="7" r="2.5" fill="var(--accent)" />
     </svg>
     <span>Loopless</span>

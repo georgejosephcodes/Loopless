@@ -22,7 +22,7 @@ import { LostCompassIllustration, EmptyAtlasIllustration } from '../components/I
 import { useApi, errorMessage } from '../lib/api';
 import './Trips.css';
 
-const MyTrips = () => {
+const MyTrips = ({ onTripSync }) => {
   const navigate = useNavigate();
   const api = useApi();
   const [trips, setTrips] = useState(null);
@@ -84,6 +84,7 @@ const MyTrips = () => {
         title: data.title,
         isShared: Boolean(data.isShared),
       };
+      onTripSync?.({ id: data.id, title: data.title, isShared: Boolean(data.isShared) });
       if (s.itinerary?.length) {
         navigate('/itinerary', {
           state: { ...base, itinerary: s.itinerary, totalDistanceKm: s.totalDistanceKm },
@@ -126,6 +127,9 @@ const MyTrips = () => {
     try {
       await api.delete(`/api/trips/${deleting.id}`);
       setTrips((list) => list.filter((tr) => tr.id !== deleting.id));
+      onTripSync?.((prev) =>
+        prev.id === deleting.id ? { id: null, title: null, isShared: false } : prev
+      );
       setDeleting(null);
       toast.success('Trip deleted');
     } catch (err) {
@@ -161,6 +165,9 @@ const MyTrips = () => {
     try {
       await api.delete(`/api/trips/${revoking.id}/share?deleteChat=${Boolean(deleteChatOnRevoke)}`);
       patch(revoking.id, { isShared: false, shareToken: null });
+      onTripSync?.((prev) =>
+        prev.id === revoking.id ? { ...prev, isShared: false } : prev
+      );
       setRevoking(null);
       toast.success(deleteChatOnRevoke ? 'Sharing turned off & chat deleted' : 'Public sharing turned off');
     } catch (err) {
