@@ -1,9 +1,10 @@
+const crypto = require('crypto');
 const http = require('http');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const { RedisMemoryServer } = require('redis-memory-server');
 
-const TEST_CLERK_WEBHOOK_SECRET = 'whsec_dGVzdC13ZWJob29rLXNlY3JldC0xMjM0NTY=';
+const TEST_CLERK_WEBHOOK_SECRET = `whsec_${crypto.randomBytes(24).toString('base64')}`;
 const TEST_TOKEN_PREFIX = 'clerk-test:';
 
 let mongod;
