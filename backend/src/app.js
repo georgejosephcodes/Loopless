@@ -12,6 +12,7 @@ const itineraryRoutes = require('./routes/itinerary.routes');
 const webhookRoutes = require('./routes/webhook.routes');
 const tripsRoutes = require('./routes/trips.routes');
 const sharedRoutes = require('./routes/shared.routes');
+const chatRoutes = require('./routes/chat.routes');
 
 const app = express();
 
@@ -37,6 +38,7 @@ app.use('/api/trips', tripsRoutes);
 app.use(express.json());
 
 app.use('/api/shared', sharedRoutes);
+app.use('/api/chat', chatRoutes);
 app.use('/api', optimizeRoutes);
 app.use('/api', aiRoutes);
 app.use('/api', itineraryRoutes);

@@ -321,3 +321,126 @@ test('non-admin cannot moderate; admin ban blocks rejoin and unban restores acce
   }
 });
 
+test('REST chat history enforces auth, shareToken, and ban rules; DELETE clears history', async () => {
+  const ChatMessage = require('../src/models/ChatMessage');
+  const Trip = require('../src/models/Trip');
+  const { user: owner, token: ownerToken } = await testEnv.createClerkUser('rest-owner', { name: 'Owner' });
+  const { user: member, token: memberToken } = await testEnv.createClerkUser('rest-member', { name: 'Member' });
+  const { user: banned, token: bannedToken } = await testEnv.createClerkUser('rest-banned', { name: 'Banned' });
+
+  const trip = await Trip.create({
+    owner: owner._id,
+    title: 'REST Trip',
+    snapshot: { locations: [{ name: 'A', lat: 10, lng: 76 }, { name: 'B', lat: 10.1, lng: 76.1 }], totalDistanceKm: 4, mode: 'roundtrip' },
+    isShared: true,
+    shareToken: 'tok_rest',
+    bannedUsers: [{ userId: banned._id, name: banned.name }],
+  });
+  const tripId = String(trip._id);
+  await ChatMessage.create({ tripId, senderId: owner._id, senderName: 'Owner', senderRole: 'admin', text: 'Msg 1' });
+  await ChatMessage.create({ tripId, senderId: member._id, senderName: 'Member', senderRole: 'member', text: 'Msg 2' });
+
+  const unauth = await request(app).get(`/api/chat/${tripId}/history`);
+  assert.equal(unauth.status, 401);
+
+  const ownerRes = await request(app)
+    .get(`/api/chat/${tripId}/history`)
+    .set('Authorization', `Bearer ${ownerToken}`);
+  assert.equal(ownerRes.status, 200);
+  assert.equal(ownerRes.body.messages.length, 2);
+
+  const memberRes = await request(app)
+    .get(`/api/chat/${tripId}/history?shareToken=tok_rest`)
+    .set('Authorization', `Bearer ${memberToken}`);
+  assert.equal(memberRes.status, 200);
+  assert.equal(memberRes.body.messages.length, 2);
+
+  const bannedRes = await request(app)
+    .get(`/api/chat/${tripId}/history?shareToken=tok_rest`)
+    .set('Authorization', `Bearer ${bannedToken}`);
+  assert.equal(bannedRes.status, 403);
+
+  const forbiddenClear = await request(app)
+    .delete(`/api/chat/${tripId}/history`)
+    .set('Authorization', `Bearer ${memberToken}`);
+  assert.equal(forbiddenClear.status, 404);
+
+  const adminSock = await connectAuthSocket(ownerToken);
+  try {
+    const jP = waitForEvent(adminSock, 'room-joined');
+    adminSock.emit('join-room', { tripId });
+    await jP;
+
+    const clearedP = waitForEvent(adminSock, 'chat-cleared');
+    const clearRes = await request(app)
+      .delete(`/api/chat/${tripId}/history`)
+      .set('Authorization', `Bearer ${ownerToken}`);
+    assert.equal(clearRes.status, 204);
+    await clearedP;
+    assert.equal(await ChatMessage.countDocuments({ tripId }), 0);
+  } finally {
+    adminSock.close();
+  }
+});
+
+test('PUT /api/trips/:id broadcasts trip:updated; revokeShare respects deleteChat; delete cleans up', async () => {
+  const ChatMessage = require('../src/models/ChatMessage');
+  const { owner, ownerToken, tripId, shareToken } = await createSharedTrip('sync');
+  const { token: memberToken } = await testEnv.createClerkUser('sync-member', { name: 'Viewer' });
+
+  await ChatMessage.create({ tripId, senderId: owner._id, senderName: owner.name, senderRole: 'admin', text: 'Keep or delete?' });
+
+  const memberSock = await connectAuthSocket(memberToken);
+  try {
+    const jP = waitForEvent(memberSock, 'room-joined');
+    memberSock.emit('join-room', { shareToken });
+    await jP;
+
+    const updatedP = waitForEvent(memberSock, 'trip:updated');
+    const putRes = await request(app)
+      .put(`/api/trips/${tripId}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ title: 'Goa Updated' });
+    assert.equal(putRes.status, 200);
+    const updated = await updatedP;
+    assert.equal(updated.title, 'Goa Updated');
+
+    // Revoke with deleteChat=false preserves messages and evicts member
+    const revokedP = waitForEvent(memberSock, 'share:revoked');
+    const revKeep = await request(app)
+      .delete(`/api/trips/${tripId}/share?deleteChat=false`)
+      .set('Authorization', `Bearer ${ownerToken}`);
+    assert.equal(revKeep.status, 204);
+    await revokedP;
+    assert.equal(await ChatMessage.countDocuments({ tripId }), 1);
+
+    // Re-enable share, member rejoins, revoke with deleteChat=true deletes messages
+    const reShare = await request(app)
+      .post(`/api/trips/${tripId}/share`)
+      .set('Authorization', `Bearer ${ownerToken}`);
+    assert.equal(reShare.status, 200);
+
+    const jP2 = waitForEvent(memberSock, 'room-joined');
+    memberSock.emit('join-room', { shareToken: reShare.body.shareToken });
+    await jP2;
+
+    const revokedP2 = waitForEvent(memberSock, 'share:revoked');
+    const revDel = await request(app)
+      .delete(`/api/trips/${tripId}/share?deleteChat=true`)
+      .set('Authorization', `Bearer ${ownerToken}`);
+    assert.equal(revDel.status, 204);
+    await revokedP2;
+    assert.equal(await ChatMessage.countDocuments({ tripId }), 0);
+
+    // Delete trip cleans up any remaining messages
+    await ChatMessage.create({ tripId, senderId: owner._id, senderName: owner.name, senderRole: 'admin', text: 'Bye' });
+    const delRes = await request(app)
+      .delete(`/api/trips/${tripId}`)
+      .set('Authorization', `Bearer ${ownerToken}`);
+    assert.equal(delRes.status, 204);
+    assert.equal(await ChatMessage.countDocuments({ tripId }), 0);
+  } finally {
+    memberSock.close();
+  }
+});
+

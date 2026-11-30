@@ -2,8 +2,10 @@ const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Trip = require('../models/Trip');
 const User = require('../models/User');
+const ChatMessage = require('../models/ChatMessage');
 const { sanitizeSnapshot, SnapshotError } = require('../utils/tripSnapshot');
 const { CLIENT_ORIGIN } = require('../config/env');
+const { getParticipants, tripRoomName, userRoomName } = require('../socket/chatHandler');
 
 const LIST_FIELDS = 'title isShared shareToken updatedAt createdAt snapshot.totalDistanceKm snapshot.locations.name';
 
@@ -81,6 +83,11 @@ exports.update = async (req, res) => {
     }
   }
   await trip.save();
+  req.app?.get('io')?.to(tripRoomName(String(trip._id))).emit('trip:updated', {
+    title: trip.title,
+    updatedAt: trip.updatedAt,
+    snapshot: trip.snapshot,
+  });
   res.json(full(trip));
 };
 
@@ -88,6 +95,25 @@ exports.remove = async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
   const { deletedCount } = await Trip.deleteOne({ _id: req.params.id, owner: req.userId });
   if (!deletedCount) return notFound(res);
+
+  await ChatMessage.deleteMany({ tripId: req.params.id });
+  const io = req.app?.get('io');
+  if (io) {
+    const room = tripRoomName(req.params.id);
+    io.to(room).emit('share:revoked', { tripId: String(req.params.id), chatDeleted: true });
+    const sockets = await io.in(room).fetchSockets();
+    for (const s of sockets) {
+      if (s.data?.room?.tripId === String(req.params.id)) {
+        s.data.room = null;
+      }
+      if (s.data?.user?.id) {
+        io.in(userRoomName(req.params.id, s.data.user.id)).socketsLeave(
+          userRoomName(req.params.id, s.data.user.id)
+        );
+      }
+    }
+    io.in(room).socketsLeave(room);
+  }
   res.status(204).end();
 };
 
@@ -105,9 +131,41 @@ exports.revokeShare = async (req, res) => {
   const trip = await findOwned(req);
   if (!trip) return notFound(res);
 
+  const deleteChat = req.query?.deleteChat === 'true' || req.body?.deleteChat === true;
   trip.shareToken = undefined;
   trip.isShared = false;
   await trip.save();
+
+  if (deleteChat) {
+    await ChatMessage.deleteMany({ tripId: trip._id });
+  }
+
+  const io = req.app?.get('io');
+  if (io) {
+    const tripId = String(trip._id);
+    const room = tripRoomName(tripId);
+    const ownerRoom = userRoomName(tripId, req.userId);
+    io.to(room).except(ownerRoom).emit('share:revoked', { tripId, chatDeleted: deleteChat });
+    if (deleteChat) {
+      io.to(ownerRoom).emit('chat-cleared', { tripId });
+    }
+
+    const sockets = await io.in(room).fetchSockets();
+    for (const s of sockets) {
+      const uid = s.data?.user?.id;
+      if (uid && uid !== req.userId) {
+        if (s.data?.room?.tripId === tripId) {
+          s.data.room = null;
+        }
+        io.in(userRoomName(tripId, uid)).socketsLeave([room, userRoomName(tripId, uid)]);
+      }
+    }
+    io.in(room).except(ownerRoom).socketsLeave(room);
+
+    const participants = await getParticipants(io, tripId);
+    io.to(room).emit('participants-updated', { participants });
+  }
+
   res.status(204).end();
 };
 
