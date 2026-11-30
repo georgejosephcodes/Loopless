@@ -5,7 +5,17 @@
  * distance/duration is a haversine estimate rather than a real ORS route.
  */
 export function buildPathWithDistances(locations, matrix, totalDistanceKm, { mode = 'roundtrip', estimatedMatrix } = {}) {
-  if (!locations.length || !matrix.length) return [];
+  if (!locations.length) return [];
+
+  if (!Array.isArray(matrix) || !matrix.length) {
+    return locations.map((loc, i) => ({
+      ...loc,
+      accumulated: null,
+      isStart: i === 0,
+      isReturn: false,
+      isEstimatedLeg: false,
+    }));
+  }
 
   let running = 0;
   const list = locations.map((loc, i) => {
@@ -37,4 +47,34 @@ export function buildPathWithDistances(locations, matrix, totalDistanceKm, { mod
     });
   }
   return list;
+}
+
+/** Sums road travel seconds across consecutive stops (plus return leg for roundtrip). */
+export function calcTotalDriveSeconds(locations, durationMatrix, mode = 'roundtrip') {
+  if (!Array.isArray(durationMatrix) || !durationMatrix.length || !Array.isArray(locations) || locations.length < 2) {
+    return 0;
+  }
+  let total = 0;
+  for (let i = 1; i < locations.length; i++) {
+    const prev = locations[i - 1]?.originalIdx;
+    const curr = locations[i]?.originalIdx;
+    total += durationMatrix[prev]?.[curr] ?? 0;
+  }
+  if (mode !== 'oneway') {
+    const last = locations[locations.length - 1]?.originalIdx;
+    const first = locations[0]?.originalIdx;
+    total += durationMatrix[last]?.[first] ?? 0;
+  }
+  return total;
+}
+
+/** Formats seconds as compact drive duration string (e.g. '1h 24m'). */
+export function formatDriveMins(totalSecs) {
+  const mins = Math.round((totalSecs || 0) / 60);
+  if (mins <= 0) return '—';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
 }

@@ -1,4 +1,5 @@
-const geminiModel = require('../config/gemini');
+const llm = require('../config/llm');
+const { extractLlmText, invokeLlm } = require('../utils/llm');
 const CATEGORY_MAP = require('../constants/categories');
 const { norm, haversineDistance } = require('../utils/geo');
 const { sha1Hex } = require('../utils/hashing');
@@ -47,12 +48,8 @@ Return ONLY valid JSON array:
 No markdown.
 No explanation.
 `;
-    const geminiResult = await geminiModel.generateContent(prompt);
-    const rawText = geminiResult.response
-      .text()
-      .replace(/```json/g, '')
-      .replace(/```/g, '')
-      .trim();
+    const geminiResult = await invokeLlm(llm, prompt);
+    const rawText = extractLlmText(geminiResult);
 
     let suggestedPlaces = [];
 
@@ -230,12 +227,8 @@ No explanation.
 No additional text.
 `;
 
-    const geminiResult = await geminiModel.generateContent(prompt);
-    const rawText = geminiResult.response
-      .text()
-      .replace(/```json/g, '')
-      .replace(/```/g, '')
-      .trim();
+    const geminiResult = await invokeLlm(llm, prompt);
+    const rawText = extractLlmText(geminiResult);
 
     let plan;
     try {

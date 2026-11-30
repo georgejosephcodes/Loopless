@@ -1,15 +1,18 @@
+const http = require('http');
 const app = require('./app');
 const connectDb = require('./config/db');
-const seedDemoUser = require('./services/demoUser.service');
 const { PORT } = require('./config/env');
+const { initSocket } = require('./socket');
 
 /**
  * 11. START SERVER
  */
 connectDb()
-  .then(seedDemoUser)
-  .then(() => {
-    const server = app.listen(PORT, () => {
+  .then(async () => {
+    const server = http.createServer(app);
+    await initSocket(server, { app });
+
+    server.listen(PORT, () => {
       console.log(`🚀 Optimizer online on port ${PORT}`);
     });
     server.on('error', (err) => {

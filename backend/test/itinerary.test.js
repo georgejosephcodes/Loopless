@@ -5,15 +5,15 @@ const testEnv = require('./helpers/testEnv');
 
 let app;
 let redisClient;
-let geminiModel;
+let llm;
 
 before(async () => {
   ({ app, redisClient } = await testEnv.start());
   // Mutating this object's method affects geminiItinerary.service.js too --
-  // it holds the same require-cached object, and reads .generateContent at
+  // it holds the same require-cached object, and reads .invoke at
   // call time, so this works regardless of when it's set (no destructuring
   // pitfall here, unlike ors.service.js -- see testEnv.js).
-  geminiModel = require('../src/config/gemini');
+  llm = require('../src/config/llm');
 });
 
 beforeEach(async () => {
@@ -64,12 +64,12 @@ const validGeminiRows = () =>
     },
   ]);
 
-function mockGemini(fn) {
-  geminiModel.generateContent = fn;
+function mockLlm(fn) {
+  llm.invoke = fn;
 }
 
 test('generates an itinerary from a valid Gemini response', async () => {
-  mockGemini(async () => ({ response: { text: () => validGeminiRows() } }));
+  mockLlm(async () => ({ content: validGeminiRows() }));
   const res = await request(app).post('/api/itinerary').send(validPayload());
   assert.equal(res.status, 200);
   assert.equal(res.body.itinerary.length, 2);
@@ -90,7 +90,7 @@ test('rejects an end time before the start time', async () => {
 });
 
 test('returns a busy response instead of crashing when Gemini fails', async () => {
-  mockGemini(async () => {
+  mockLlm(async () => {
     throw new Error('network down');
   });
   const res = await request(app).post('/api/itinerary').send(validPayload());
@@ -99,7 +99,7 @@ test('returns a busy response instead of crashing when Gemini fails', async () =
 });
 
 test('returns a busy response when Gemini returns unparseable text', async () => {
-  mockGemini(async () => ({ response: { text: () => 'not json at all' } }));
+  mockLlm(async () => ({ content: 'not json at all' }));
   const res = await request(app).post('/api/itinerary').send(validPayload());
   assert.equal(res.status, 503);
   assert.equal(res.body.error, 'busy');
@@ -107,9 +107,9 @@ test('returns a busy response when Gemini returns unparseable text', async () =>
 
 test('a second identical request is served from cache, not a second Gemini call', async () => {
   let calls = 0;
-  mockGemini(async () => {
+  mockLlm(async () => {
     calls++;
-    return { response: { text: () => validGeminiRows() } };
+    return { content: validGeminiRows() };
   });
 
   const first = await request(app).post('/api/itinerary').send(validPayload());

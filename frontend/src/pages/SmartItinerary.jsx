@@ -1,25 +1,71 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
-import { useTheme } from '../ThemeContext';
+import toast from 'react-hot-toast';
+import { ArrowLeft, ExternalLink } from 'lucide-react';
 import ItineraryView from '../components/ItineraryView';
 import AppBar from '../components/AppBar';
+import Logo from '../components/Logo';
 import SaveShareButtons from '../components/SaveShareButtons';
+import TripChat from '../components/TripChat';
+import { useApi, errorMessage } from '../lib/api';
+import { buildGoogleMapsUrl } from '../utils/mapsExport';
 
-const SmartItinerary = () => {
+const SmartItinerary = ({ onTripSaved }) => {
   const { state } = useLocation();
   const navigate = useNavigate();
-  const { dark } = useTheme();
+  const api = useApi();
 
-  // Set once the trip is saved, so further saves update the same trip.
-  const [saved, setSaved] = useState({ id: state?.tripId ?? null, title: state?.title ?? null });
+  const [saved, setSaved] = useState({
+    id: state?.tripId ?? null,
+    title: state?.title ?? null,
+    isShared: Boolean(state?.isShared),
+  });
 
-  // Make sure the state is intact before displaying
+  const handleRevokeShare = useCallback(
+    async (deleteChat) => {
+      if (!saved.id) return;
+      try {
+        await api.delete(`/api/trips/${saved.id}/share?deleteChat=${Boolean(deleteChat)}`);
+        const next = { ...saved, isShared: false };
+        setSaved(next);
+        onTripSaved?.(next);
+        toast.success('Public sharing turned off');
+      } catch (err) {
+        toast.error(errorMessage(err, 'Could not turn off sharing'));
+      }
+    },
+    [api, saved, onTripSaved]
+  );
+
   useEffect(() => {
     if (!state || !Array.isArray(state.itinerary) || state.itinerary.length === 0) {
       navigate('/plan', { replace: true });
     }
   }, [state, navigate]);
+
+  // Auto-persist generated itinerary so joined viewers receive trip:updated live.
+  useEffect(() => {
+    const tripId = state?.tripId;
+    const locs = Array.isArray(state?.locations) ? state.locations : [];
+    const itin = Array.isArray(state?.itinerary) ? state.itinerary : [];
+    if (!tripId || !locs.length || !itin.length) return;
+    api
+      .put(`/api/trips/${tripId}`, {
+        snapshot: {
+          locations: locs,
+          totalDistanceKm: Number(state?.totalDistanceKm ?? 0),
+          mode: state?.mode === 'oneway' ? 'oneway' : 'roundtrip',
+          matrix: Array.isArray(state?.matrix) ? state.matrix : [],
+          durationMatrix: Array.isArray(state?.durationMatrix) ? state.durationMatrix : [],
+          estimatedMatrix: Array.isArray(state?.estimatedMatrix) ? state.estimatedMatrix : null,
+          routeGeometry: Array.isArray(state?.routeGeometry) ? state.routeGeometry : [],
+          itinerary: itin,
+          settings: state?.settings || {},
+        },
+      })
+      .catch((err) => console.warn('[SmartItinerary] auto-save snapshot failed:', err));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const {
     itinerary = [],
@@ -33,8 +79,9 @@ const SmartItinerary = () => {
     settings = {},
   } = state || {};
 
+  const googleMapsUrl = useMemo(() => buildGoogleMapsUrl(locations, mode), [locations, mode]);
+
   const handleBackToRoute = () => {
-    // Navigate back to Result page preserving optimized route context
     navigate('/result', {
       state: {
         locations,
@@ -44,10 +91,12 @@ const SmartItinerary = () => {
         durationMatrix,
         estimatedMatrix,
         routeGeometry,
+        itinerary,
         settings,
         tripId: saved.id,
         title: saved.title,
-      }
+        isShared: saved.isShared,
+      },
     });
   };
 
@@ -57,18 +106,57 @@ const SmartItinerary = () => {
     <div className="page-shell">
       <AppBar
         left={(
-          <button type="button" className="btn btn-ghost btn-sm" onClick={handleBackToRoute}>
-            <ArrowLeft size={16} /> <span className="hide-mobile">Back to route</span>
-          </button>
+          <>
+            <Logo to="/plan" />
+            <span className="nav-divider" aria-hidden="true" />
+            <button type="button" className="btn btn-ghost btn-sm" onClick={handleBackToRoute}>
+              <ArrowLeft size={15} strokeWidth={1.75} />
+              <span className="hide-mobile">Back to route</span>
+            </button>
+          </>
         )}
-        center={<h1 className="appbar-title truncate">{saved.title || 'Smart itinerary'}</h1>}
         right={(
-          <SaveShareButtons
-            tripId={saved.id}
-            defaultTitle={`${locations[0].name} trip`}
-            onSaved={setSaved}
-            getSnapshot={() => ({ locations, totalDistanceKm, mode, matrix, durationMatrix, estimatedMatrix, routeGeometry, itinerary, settings })}
-          />
+          <>
+            {googleMapsUrl && (
+              <a
+                href={googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-ghost btn-sm"
+                style={{ textDecoration: 'none' }}
+                title="Open directions in Google Maps"
+              >
+                <ExternalLink size={14} strokeWidth={1.75} />
+                <span className="hide-mobile">Maps</span>
+              </a>
+            )}
+            <SaveShareButtons
+              tripId={saved.id}
+              defaultTitle={locations[0]?.name ? `${locations[0].name} trip` : 'Group trip plan'}
+              onSaved={(next) => {
+                setSaved(next);
+                onTripSaved?.(next);
+              }}
+              onShared={(flag) => {
+                setSaved((prev) => {
+                  const next = { ...prev, isShared: flag };
+                  onTripSaved?.(next);
+                  return next;
+                });
+              }}
+              getSnapshot={() => ({
+                locations,
+                totalDistanceKm,
+                mode,
+                matrix,
+                durationMatrix,
+                estimatedMatrix,
+                routeGeometry,
+                itinerary,
+                settings,
+              })}
+            />
+          </>
         )}
       />
 
@@ -79,7 +167,14 @@ const SmartItinerary = () => {
         durationMatrix={durationMatrix}
         routeGeometry={routeGeometry}
         totalDistanceKm={totalDistanceKm}
-        dark={dark}
+        title={saved.title || 'Day-by-Day Schedule'}
+        subtitle={mode === 'oneway' ? 'One-way itinerary' : 'Round-trip itinerary'}
+      />
+
+      <TripChat
+        tripId={saved.id}
+        isShared={saved.isShared}
+        onRevokeShare={handleRevokeShare}
       />
     </div>
   );

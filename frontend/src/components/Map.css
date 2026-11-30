@@ -3,70 +3,76 @@
   border: none;
 }
 
+@keyframes pinEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .map-pin-inner {
   position: relative;
-  transform: translate(-50%, -100%);
-  transition: transform 0.15s ease;
 }
 
-.map-pin-halo {
-  position: absolute;
-  top: 30%;
-  left: 50%;
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  animation: mapPulse 1.4s ease-out infinite;
-  pointer-events: none;
-  z-index: -1;
+.map-pin-inner svg {
+  transform-origin: 50% 100%;
+  animation: pinEnter var(--duration-default) var(--ease-spring);
+  transition: transform var(--duration-fast) var(--ease-spring), filter var(--duration-fast) var(--ease-out);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
 }
 
-@keyframes mapPulse {
-  0% {
-    transform: translate(-50%, -50%) scale(0.6);
-    opacity: 1;
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(2.6);
-    opacity: 0;
-  }
+.map-pin-inner.is-selected svg {
+  transform: scale(1.16) translateY(-2px);
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.72));
+}
+
+.map-pin-tooltip {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: var(--r-sm) !important;
+  box-shadow: var(--shadow-md) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 4px 8px !important;
+}
+
+.map-pin-tooltip::before {
+  border-top-color: var(--border-strong) !important;
 }
 
 .map-radius-dim {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.36);
   pointer-events: none;
   z-index: 399;
 }
 
-.map-radius-cut {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: transparent;
-  pointer-events: none;
-  z-index: 400;
-  mix-blend-mode: destination-out;
-}
-
-/* Keep Leaflet UI readable in dark mode */
-:root[data-theme='dark'] .leaflet-container {
-  background: #0e0e10;
-}
-
-:root[data-theme='dark'] .leaflet-control-attribution {
-  background: rgba(23, 23, 26, 0.75);
-  color: var(--muted);
-}
-
-:root[data-theme='dark'] .leaflet-control-attribution a {
-  color: var(--accent);
-}
-
 .leaflet-container {
-  font-family: var(--font);
+  font-family: var(--font-sans);
+  background: #0D0D0D;
+}
+
+.atlas-tiles-dark .leaflet-tile {
+  filter: invert(100%) hue-rotate(180deg) brightness(96%) contrast(104%) grayscale(42%);
+}
+
+.leaflet-control-attribution {
+  background: var(--surface-translucent) !important;
+  color: var(--muted) !important;
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  border-top-left-radius: var(--r-xs);
+  padding: 2px 8px !important;
+  font-size: 10px !important;
+}
+
+.leaflet-control-attribution a {
+  color: var(--accent-ink) !important;
 }

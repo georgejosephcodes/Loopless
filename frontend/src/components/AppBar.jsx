@@ -1,10 +1,8 @@
 import React from 'react';
-import ThemeToggle from './ThemeToggle';
 import AuthMenu from './AuthMenu';
 
 /**
- * Top bar shared by every signed-in screen.
- * `left`, `center` and `right` are slots; the theme toggle and account menu are always appended.
+ * Architectural 52px top bar shared across all screens.
  */
 const AppBar = ({ left, center, right, showAccount = true }) => (
   <header className="appbar">
@@ -12,7 +10,6 @@ const AppBar = ({ left, center, right, showAccount = true }) => (
     <div className="appbar-center">{center}</div>
     <div className="appbar-right">
       {right}
-      <ThemeToggle />
       {showAccount && <AuthMenu />}
     </div>
   </header>

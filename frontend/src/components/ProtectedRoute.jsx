@@ -1,14 +1,29 @@
-import React from 'react';
+import { useEffect } from 'react';
+import { useAuth } from '@clerk/react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../AuthContext';
 import Splash from './Splash';
+import { saveAuthReturnTo } from '../lib/authRedirect';
 
 const ProtectedRoute = ({ children }) => {
-  const { user, loading } = useAuth();
+  const { isSignedIn, isLoaded } = useAuth();
   const location = useLocation();
 
-  if (loading) return <Splash />;
-  if (!user) return <Navigate to="/" replace state={{ from: location.pathname, resumeState: location.state }} />;
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) {
+      saveAuthReturnTo(`${location.pathname}${location.search || ''}`);
+    }
+  }, [isLoaded, isSignedIn, location.pathname, location.search]);
+
+  if (!isLoaded) return <Splash />;
+  if (!isSignedIn) {
+    return (
+      <Navigate
+        to="/sign-in"
+        replace
+        state={{ from: location.pathname, resumeState: location.state }}
+      />
+    );
+  }
   return children;
 };
 

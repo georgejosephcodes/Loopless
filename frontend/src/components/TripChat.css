@@ -1,0 +1,427 @@
+/* Collapsible Real-Time Trip Chat Drawer */
+
+.trip-chat-fab {
+  position: fixed;
+  right: 68px;
+  bottom: 24px;
+  z-index: 850;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md), var(--surface-highlight);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.trip-chat-fab:hover {
+  border-color: var(--hover-accent);
+  color: var(--hover-accent-ink);
+  transform: translateY(-1px);
+}
+
+.trip-chat-fab.has-radius {
+  right: 132px;
+}
+
+.trip-chat-fab.is-open {
+  border-color: var(--neon-border);
+}
+
+.trip-chat-fab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-full);
+  background: var(--subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.trip-chat-fab-unread {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-full);
+  background: var(--neon);
+  color: var(--neon-fg);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.trip-chat-drawer {
+  position: fixed;
+  top: var(--appbar-h);
+  right: 0;
+  bottom: 0;
+  z-index: 1100;
+  width: 368px;
+  max-width: 100vw;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: -16px 0 48px rgba(0, 0, 0, 0.72);
+}
+
+.trip-chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.trip-chat-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.trip-chat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+
+.trip-chat-dot.is-connected {
+  background: var(--neon);
+  box-shadow: 0 0 8px rgba(0, 255, 133, 0.65);
+}
+
+.trip-chat-dot.is-connecting {
+  background: var(--amber);
+}
+
+.trip-chat-dot.is-banned,
+.trip-chat-dot.is-error,
+.trip-chat-dot.is-revoked {
+  background: var(--danger);
+}
+
+.trip-chat-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+
+.trip-chat-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.trip-chat-head-actions .icon-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.trip-chat-end-btn:hover:not(:disabled),
+.trip-chat-ban-btn:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.trip-chat-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 28px 24px;
+  color: var(--text-secondary);
+}
+
+.trip-chat-empty h3 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+
+.trip-chat-empty p {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  max-width: 30ch;
+  margin: 0;
+}
+
+.trip-chat-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-md);
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  color: var(--accent-ink);
+}
+
+.trip-chat-members {
+  border-bottom: 1px solid var(--border);
+  background: var(--subtle);
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 10px 14px;
+  flex-shrink: 0;
+}
+
+.trip-chat-members-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.trip-chat-members-hint {
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.trip-chat-members-empty {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  margin: 4px 0;
+}
+
+.trip-chat-members-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trip-chat-member {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.trip-chat-member-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.trip-chat-avatar {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.trip-chat-mod-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.trip-chat-banned-wrap {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.trip-chat-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.trip-chat-banner.is-warn {
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+}
+
+.trip-chat-banner.is-danger {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.trip-chat-feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trip-chat-feed-empty {
+  margin: auto;
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.trip-chat-sys {
+  align-self: center;
+  padding: 4px 10px;
+  border-radius: var(--r-full);
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.trip-chat-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  max-width: 86%;
+}
+
+.trip-chat-msg.is-mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.trip-chat-msg-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.trip-chat-msg-sender {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.trip-chat-admin-tag {
+  padding: 1px 6px;
+  border-radius: var(--r-full);
+  background: var(--neon-soft);
+  color: var(--neon);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.trip-chat-msg-bubble {
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.trip-chat-msg.is-mine .trip-chat-msg-bubble {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.trip-chat-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.trip-chat-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+}
+
+.trip-chat-send {
+  height: 36px;
+  padding: 0 12px;
+  flex-shrink: 0;
+}
+
+.trip-chat-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.trip-chat-checkbox input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--danger);
+}
+
+@media (max-width: 959px) {
+  .trip-chat-fab {
+    top: calc(var(--appbar-h) + 12px);
+    right: 60px;
+    bottom: auto;
+  }
+
+  .trip-chat-fab.has-radius {
+    right: 128px;
+  }
+}
+
+@media (max-width: 640px) {
+  .trip-chat-drawer {
+    width: 100vw;
+  }
+}
+

@@ -15,7 +15,6 @@
     "bench:solver": "node loadtest/solver-bench.js",
     "prebench:http": "npm run build:solver",
     "bench:http": "node loadtest/http-bench.js",
-    "bench:gateway": "node loadtest/gateway-bench.js",
     "bench": "npm run bench:solver && npm run bench:http"
   },
   "devDependencies": {
@@ -23,6 +22,7 @@
     "mongodb-memory-server": "^11.3.0",
     "nodemon": "^3.1.10",
     "redis-memory-server": "^0.17.1",
+    "socket.io-client": "^4.8.4",
     "supertest": "^7.3.0"
   },
   "keywords": [],
@@ -30,7 +30,11 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "@google/generative-ai": "^0.24.1",
+    "@clerk/express": "^2.1.99",
+    "@langchain/core": "^1.5.1",
+    "@langchain/google-genai": "^2.3.7",
+    "@langchain/langgraph": "^1.7.5",
+    "@socket.io/redis-adapter": "^8.3.0",
     "axios": "^1.13.2",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
@@ -41,6 +45,8 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.10.1",
     "rate-limit-redis": "^4.3.1",
-    "redis": "^5.12.1"
+    "redis": "^5.12.1",
+    "socket.io": "^4.8.4",
+    "svix": "^2.11.1"
   }
 }

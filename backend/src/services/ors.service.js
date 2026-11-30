@@ -76,7 +76,7 @@ async function getORSMatrices(locations) {
     const orsLocations = locations.map(loc => [loc.lng, loc.lat]);
 
     const res = await axios.post(
-      'https://api.openrouteservice.org/v2/matrix/driving-car',
+      'https://api.heigit.org/openrouteservice/v2/matrix/driving-car',
       {
         locations: orsLocations,
         metrics: ['distance', 'duration'],
@@ -86,7 +86,8 @@ async function getORSMatrices(locations) {
         headers: {
           Authorization: ORS_API_KEY,
           'Content-Type': 'application/json'
-        }
+        },
+        timeout: 12000
       }
     );
 
@@ -131,34 +132,78 @@ async function getORSMatrices(locations) {
 
 /**
  * 4. GET FULL ROAD GEOMETRY
+ * Tries the full multi-stop path first; if a single waypoint fails snapping or
+ * exceeds ORS route limits, falls back leg-by-leg so routable segments keep real road geometry.
  */
-async function getORSRouteGeometry(orderedLocations) {
-  try {
-    const coordinates = orderedLocations.map(loc => [loc.lng, loc.lat]);
-
-    const res = await axios.post(
-      'https://api.openrouteservice.org/v2/directions/driving-car/geojson',
-      {
-        coordinates,
-        geometry_simplify: true
-      },
-      {
-        headers: {
-          Authorization: ORS_API_KEY,
-          'Content-Type': 'application/json'
-        }
-      }
-    );
-
-    return res.data.features[0].geometry.coordinates.map(([lng, lat]) => ({
-      lat,
-      lng
-    }));
-
-  } catch (e) {
-    console.error("ORS Directions Fetch Failed:", e.response?.data || e.message);
-    return [];
+async function fetchORSSegmentGeometry(locs) {
+  // Collapse consecutive identical waypoints so ORS directions never rejects zero-length legs.
+  const deduped = [];
+  for (const loc of locs) {
+    const lat = Number(loc.lat);
+    const lng = Number(loc.lng);
+    const prev = deduped[deduped.length - 1];
+    if (prev && Math.abs(prev.lat - lat) < 1e-5 && Math.abs(prev.lng - lng) < 1e-5) {
+      continue;
+    }
+    deduped.push({ lat, lng });
   }
+  if (deduped.length < 2) return [];
+
+  const coordinates = deduped.map((loc) => [loc.lng, loc.lat]);
+  const res = await axios.post(
+    'https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson',
+    {
+      coordinates,
+      geometry_simplify: false
+    },
+    {
+      headers: {
+        Authorization: ORS_API_KEY,
+        'Content-Type': 'application/json'
+      },
+      timeout: 12000
+    }
+  );
+
+  return res.data.features[0].geometry.coordinates.map(([lng, lat]) => ({
+    lat,
+    lng
+  }));
 }
 
-module.exports = { getORSMatrices, getORSRouteGeometry };
+async function getORSRouteGeometry(orderedLocations) {
+  if (!ORS_API_KEY || !Array.isArray(orderedLocations) || orderedLocations.length < 2) {
+    return [];
+  }
+
+  try {
+    return await fetchORSSegmentGeometry(orderedLocations);
+  } catch (e) {
+    console.warn("ORS full directions failed, retrying leg-by-leg:", e.response?.data || e.message);
+  }
+
+  const combined = [];
+  for (let i = 0; i < orderedLocations.length - 1; i++) {
+    const from = orderedLocations[i];
+    const to = orderedLocations[i + 1];
+    try {
+      const leg = await fetchORSSegmentGeometry([from, to]);
+      if (leg.length > 0) {
+        if (combined.length > 0) leg.shift();
+        combined.push(...leg);
+        continue;
+      }
+    } catch (legErr) {
+      console.warn(`ORS leg ${i}->${i + 1} failed, using straight segment:`, legErr.response?.data || legErr.message);
+    }
+
+    if (combined.length === 0) {
+      combined.push({ lat: Number(from.lat), lng: Number(from.lng) });
+    }
+    combined.push({ lat: Number(to.lat), lng: Number(to.lng) });
+  }
+
+  return combined;
+}
+
+module.exports = { getORSMatrices, getORSRouteGeometry, estimateDistanceAndDuration };

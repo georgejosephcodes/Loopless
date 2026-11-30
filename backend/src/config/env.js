@@ -4,7 +4,7 @@ require('dotenv').config({
   path: path.resolve(__dirname, '../../.env'),
 });
 
-const required = ['MONGODB_URI', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'];
+const required = ['MONGODB_URI', 'CLERK_SECRET_KEY', 'CLERK_WEBHOOK_SECRET'];
 const missing = required.filter((key) => !process.env[key]);
 if (missing.length) {
   throw new Error(
@@ -27,13 +27,9 @@ module.exports = {
   REDIS_URL: process.env.REDIS_URL,
   PORT: process.env.PORT || 5000,
   MONGODB_URI: process.env.MONGODB_URI,
-  JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET,
-  JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET,
+  CLERK_SECRET_KEY: process.env.CLERK_SECRET_KEY,
+  CLERK_WEBHOOK_SECRET: process.env.CLERK_WEBHOOK_SECRET,
   CLIENT_ORIGIN: CLIENT_ORIGINS[0],
   CLIENT_ORIGINS,
   IS_PROD: process.env.NODE_ENV === 'production',
-  // Local testing account; off in production unless explicitly enabled.
-  SEED_DEMO_USER:
-    process.env.SEED_DEMO_USER === 'true' ||
-    (process.env.NODE_ENV !== 'production' && process.env.SEED_DEMO_USER !== 'false'),
 };

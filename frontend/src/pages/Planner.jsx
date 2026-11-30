@@ -1,60 +1,157 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Locate, Sparkles, Map as MapIcon, Search, Zap, Wand2, ChevronUp, ChevronDown } from 'lucide-react';
 import toast from 'react-hot-toast';
-import SearchBar from '../components/SearchBar';
+import { Radar } from 'lucide-react';
 import BucketList from '../components/BucketList';
 import Map from '../components/Map';
 import AppBar from '../components/AppBar';
 import Logo from '../components/Logo';
+import WorkspaceDock from '../components/WorkspaceDock';
+import SaveShareButtons from '../components/SaveShareButtons';
+import TripChat from '../components/TripChat';
 import { AIChooserModal, NaturalPlanModal, AutofillModal } from '../components/modals/AIModals';
-import { useTheme } from '../ThemeContext';
-import './Planner.css';
+import { streamAIPlan } from '../lib/aiPlanStream';
+import { useApi, errorMessage } from '../lib/api';
 
 const RADIUS_OPTIONS = [0, 5, 10, 25, 50, 100];
+const BASE_URL = import.meta.env.VITE_API_URL || '';
 
-const Planner = ({ bucketList, setBucketList }) => {
+function isSamePlace(a, b) {
+  const latDiff = Math.abs(Number(a.lat) - Number(b.lat));
+  const lngDiff = Math.abs(Number(a.lng) - Number(b.lng));
+  if (latDiff < 0.0001 && lngDiff < 0.0001) return true;
+  const nameA = String(a.name || '').split(',')[0].trim().toLowerCase();
+  const nameB = String(b.name || '').split(',')[0].trim().toLowerCase();
+  return Boolean(nameA && nameA === nameB && latDiff < 0.005 && lngDiff < 0.005);
+}
+
+const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
+  const authApi = useApi();
   const [loading, setLoading] = useState(false);
   const [userLocation, setUserLocation] = useState(null);
   const [locating, setLocating] = useState(false);
   const [radiusKm, setRadiusKm] = useState(0);
+  const [selectedStopIdx, setSelectedStopIdx] = useState(null);
+  const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [routeMode, setRouteMode] = useState('roundtrip');
+
+  // AI Modals state
   const [showAIChooser, setShowAIChooser] = useState(false);
   const [showAIModal, setShowAIModal] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiRadius, setAiRadius] = useState(25);
   const [aiMaxStops, setAiMaxStops] = useState(5);
   const [aiCategory, setAiCategory] = useState('Mixed');
+
+  // Natural Language SSE Plan state
   const [showNLModal, setShowNLModal] = useState(false);
   const [nlPrompt, setNlPrompt] = useState('');
   const [nlLoading, setNlLoading] = useState(false);
   const [nlError, setNlError] = useState('');
-  const [panelOpen, setPanelOpen] = useState(true); // bottom sheet state on small screens
-  const [routeMode, setRouteMode] = useState('roundtrip'); // 'roundtrip' | 'oneway'
+  const [nlSteps, setNlSteps] = useState({});
+  const [nlPreview, setNlPreview] = useState(null);
+  const nlAbortRef = useRef(null);
+
   const navigate = useNavigate();
-  const { dark } = useTheme();
+  const location = useLocation();
+
+  const draftKey = useMemo(
+    () =>
+      JSON.stringify({
+        id: activeTrip?.id || null,
+        mode: routeMode,
+        stops: bucketList.map((l) => [l.name || 'Unknown', Number(l.lat), Number(l.lng)]),
+      }),
+    [activeTrip?.id, routeMode, bucketList]
+  );
+  const lastSyncedKeyRef = useRef(draftKey);
+
+  const buildDraftSnapshot = useCallback(
+    () => ({
+      locations: bucketList.map((loc, idx) => ({
+        name: loc.name || 'Unknown',
+        lat: Number(loc.lat),
+        lng: Number(loc.lng),
+        id: loc.id,
+        reason: loc.description || loc.reason,
+        originalIdx: idx,
+      })),
+      totalDistanceKm: 0,
+      mode: routeMode,
+      matrix: [],
+      durationMatrix: [],
+      estimatedMatrix: [],
+      routeGeometry: [],
+    }),
+    [bucketList, routeMode]
+  );
+
+  useEffect(() => {
+    if (!activeTrip?.id) {
+      lastSyncedKeyRef.current = draftKey;
+      return undefined;
+    }
+    if (draftKey === lastSyncedKeyRef.current) return undefined;
+
+    const timer = window.setTimeout(async () => {
+      try {
+        await authApi.put(`/api/trips/${activeTrip.id}`, { snapshot: buildDraftSnapshot() });
+        lastSyncedKeyRef.current = draftKey;
+      } catch (err) {
+        console.error('Live studio sync failed:', err.response?.data || err.message);
+      }
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [activeTrip?.id, draftKey, authApi, buildDraftSnapshot]);
+
+  const handleRevokeShare = useCallback(
+    async (deleteChat) => {
+      if (!activeTrip?.id) return;
+      try {
+        await authApi.delete(`/api/trips/${activeTrip.id}/share?deleteChat=${Boolean(deleteChat)}`);
+        setActiveTrip((prev) => ({ ...prev, isShared: false }));
+        toast.success('Public sharing turned off');
+      } catch (err) {
+        toast.error(errorMessage(err, 'Could not turn off sharing'));
+      }
+    },
+    [authApi, activeTrip?.id, setActiveTrip]
+  );
+
+  useEffect(() => () => nlAbortRef.current?.abort(), []);
+
+  useEffect(() => {
+    const incomingPrompt = location.state?.initialPrompt;
+    if (incomingPrompt && typeof incomingPrompt === 'string') {
+      setNlPrompt(incomingPrompt);
+      setNlError('');
+      setNlSteps({});
+      setNlPreview(null);
+      setShowNLModal(true);
+      navigate('/plan', { replace: true, state: {} });
+    }
+  }, [location.state, navigate]);
 
   const handleAddLocation = (place) => {
     if (bucketList.length >= 15) return;
-    const isDuplicate = bucketList.some(
-      (loc) =>
-        Math.abs(Number(loc.lat) - Number(place.lat)) < 0.0001 &&
-        Math.abs(Number(loc.lng) - Number(place.lng)) < 0.0001
-    );
-    if (isDuplicate) {
-      toast.error('This stop is already in your route.');
+    if (bucketList.some((loc) => isSamePlace(loc, place))) {
+      toast.error('This stop is already in your route');
       return;
     }
     setBucketList((prev) => [...prev, { ...place, id: crypto.randomUUID() }]);
+    setSelectedStopIdx(null);
   };
 
   const handleRemoveLocation = (id) => {
     setBucketList((prev) => prev.filter((l) => l.id !== id));
+    setSelectedStopIdx(null);
   };
 
   const handleDetectLocation = () => {
     if (!navigator.geolocation) {
-      toast.error('Geolocation is not supported by your browser.');
+      toast.error('Geolocation is not supported by your browser');
       return;
     }
     setLocating(true);
@@ -65,31 +162,28 @@ const Planner = ({ bucketList, setBucketList }) => {
       },
       (err) => {
         console.error(err);
-        toast.error('Could not detect your location. Please allow location access.');
+        toast.error('Could not detect your location. Check browser permissions.');
         setLocating(false);
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
   };
 
-  const handleOptimize = async () => {
-    if (bucketList.length < 2 || loading) return;
+  const optimizeStops = async (stopsToOptimize) => {
+    if (stopsToOptimize.length < 2 || loading) return;
     setLoading(true);
     try {
-      const cleanLocations = bucketList.map((loc, index) => ({
+      const cleanLocations = stopsToOptimize.map((loc, index) => ({
         lat: Number(loc.lat),
         lng: Number(loc.lng),
         name: loc.name || 'Unknown',
         originalIdx: index,
       }));
-      const res = await axios.post(
-        `${import.meta.env.VITE_API_URL}/api/optimize`,
-        {
-          locations: cleanLocations,
-          mode: routeMode,
-          ...(routeMode === 'oneway' ? { startIdx: 0, endIdx: cleanLocations.length - 1 } : {}),
-        }
-      );
+      const res = await axios.post(`${BASE_URL}/api/optimize`, {
+        locations: cleanLocations,
+        mode: routeMode,
+        ...(routeMode === 'oneway' ? { startIdx: 0, endIdx: cleanLocations.length - 1 } : {}),
+      });
       navigate('/result', {
         state: {
           locations: res.data.path,
@@ -99,19 +193,24 @@ const Planner = ({ bucketList, setBucketList }) => {
           durationMatrix: res.data.durationMatrix,
           estimatedMatrix: res.data.estimatedMatrix,
           routeGeometry: res.data.routeGeometry,
+          tripId: activeTrip?.id ?? null,
+          title: activeTrip?.title ?? null,
+          isShared: Boolean(activeTrip?.isShared),
         },
       });
     } catch (err) {
       console.error('Optimization error:', err.response?.data || err.message);
-      toast.error(err.response?.data?.error || 'Could not optimize the route. Please try again.');
+      toast.error(err.response?.data?.error || 'Could not optimize the route. Try again.');
     } finally {
       setLoading(false);
     }
   };
 
+  const handleOptimize = () => optimizeStops(bucketList);
+
   const handleAIAutofill = async () => {
     if (bucketList.length === 0) {
-      toast.error('Add your first place before using AI Autofill.');
+      toast.error('Add your first stop before searching nearby places');
       return;
     }
     const firstPlace = bucketList[0];
@@ -119,249 +218,378 @@ const Planner = ({ bucketList, setBucketList }) => {
     try {
       const remainingSlots = Math.min(aiMaxStops, 15 - bucketList.length);
       if (remainingSlots <= 0) {
-        toast.error('Bucket list is already full.');
-        setAiLoading(false);
+        toast.error('Stop list is full');
         return;
       }
-      const res = await axios.post(
-        `${import.meta.env.VITE_API_URL}/api/ai-autofill`,
-        {
-          startPlace: firstPlace.name,
-          lat: firstPlace.lat,
-          lng: firstPlace.lng,
-          radiusKm: aiRadius,
-          maxStops: remainingSlots,
-          category: aiCategory,
-        }
-      );
+      const res = await axios.post(`${BASE_URL}/api/ai-autofill`, {
+        startPlace: firstPlace.name,
+        lat: firstPlace.lat,
+        lng: firstPlace.lng,
+        radiusKm: aiRadius,
+        maxStops: remainingSlots,
+        category: aiCategory,
+      });
       const aiPlaces = res.data.places || [];
       if (!aiPlaces.length) {
-        toast.error('No valid places found.');
+        toast.error('No matching places found');
         return;
       }
       const existingLocations = [...bucketList];
       const newPlacesToAdd = [];
       aiPlaces.forEach((place) => {
         const isDuplicate =
-          existingLocations.some(
-            (loc) =>
-              Math.abs(Number(loc.lat) - Number(place.lat)) < 0.0001 &&
-              Math.abs(Number(loc.lng) - Number(place.lng)) < 0.0001
-          ) ||
-          newPlacesToAdd.some(
-            (loc) =>
-              Math.abs(Number(loc.lat) - Number(place.lat)) < 0.0001 &&
-              Math.abs(Number(loc.lng) - Number(place.lng)) < 0.0001
-          );
+          existingLocations.some((loc) => isSamePlace(loc, place)) ||
+          newPlacesToAdd.some((loc) => isSamePlace(loc, place));
         if (!isDuplicate) {
           newPlacesToAdd.push({ ...place, id: crypto.randomUUID() });
         }
       });
       if (newPlacesToAdd.length === 0) {
-        toast.error('All suggested places were duplicates.');
+        toast.error('All suggested stops are already in your route');
         return;
       }
       setBucketList((prev) => [...prev, ...newPlacesToAdd]);
-      toast.success(`Added ${newPlacesToAdd.length} new places`);
+      toast.success(`Added ${newPlacesToAdd.length} verified stops`);
       setShowAIModal(false);
     } catch (err) {
       console.error('AI Autofill failed:', err.response?.data || err.message);
-      toast.error(err.response?.data?.error || 'AI Autofill failed.');
+      toast.error(err.response?.data?.error || 'Could not add nearby places');
     } finally {
       setAiLoading(false);
     }
   };
 
+  const openNLModal = () => {
+    setNlError('');
+    setNlSteps({});
+    setNlPreview(null);
+    setShowNLModal(true);
+  };
+
+  const NEAR_ME_RE = /\b(near me|around me|nearby|my location|current location)\b/i;
+
+  const requestCurrentPosition = () =>
+    new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error('Geolocation is not supported by your browser.'));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => reject(new Error('Allow location access or include a city name (e.g., "cafes in Kochi").')),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+
   const handleGenerateNLPlan = async () => {
     if (!nlPrompt.trim()) {
-      setNlError('Please describe the trip you want to plan.');
+      setNlError('Describe the trip you want to plan.');
       return;
     }
     if (bucketList.length >= 15) {
-      setNlError('Bucket list is already full.');
+      setNlError('Your stop list is already at the 15-stop limit.');
       return;
     }
+
+    nlAbortRef.current?.abort();
+    const controller = new AbortController();
+    nlAbortRef.current = controller;
+
     setNlLoading(true);
     setNlError('');
+    setNlSteps({});
+    setNlPreview(null);
+
     try {
-      const res = await axios.post(
-        `${import.meta.env.VITE_API_URL}/api/ai-plan`,
-        { prompt: nlPrompt.trim() }
-      );
-      const planPlaces = res.data.places || [];
-      if (!planPlaces.length) {
-        setNlError('No valid places found for that trip. Try rephrasing your prompt.');
+      let resolvedLocation = userLocation;
+      if (!resolvedLocation && NEAR_ME_RE.test(nlPrompt)) {
+        resolvedLocation = await requestCurrentPosition();
+        if (controller.signal.aborted) return;
+        setUserLocation(resolvedLocation);
+      }
+
+      const result = await streamAIPlan(nlPrompt.trim(), {
+        signal: controller.signal,
+        userLocation: resolvedLocation ?? null,
+        onStep: (evt) => {
+          setNlSteps((prev) => ({
+            ...prev,
+            [evt.step]: evt,
+          }));
+        },
+      });
+
+      const places = result?.places || [];
+      if (!places.length) {
+        setNlSteps({});
+        setNlError('No verified stops were found. Try naming a city or widening the radius.');
         return;
       }
-      const remainingSlots = 15 - bucketList.length;
-      const existingLocations = [...bucketList];
-      const newPlacesToAdd = [];
-      for (const place of planPlaces) {
-        if (newPlacesToAdd.length >= remainingSlots) break;
-        const isDuplicate =
-          existingLocations.some(
-            (loc) =>
-              Math.abs(Number(loc.lat) - Number(place.lat)) < 0.0001 &&
-              Math.abs(Number(loc.lng) - Number(place.lng)) < 0.0001
-          ) ||
-          newPlacesToAdd.some(
-            (loc) =>
-              Math.abs(Number(loc.lat) - Number(place.lat)) < 0.0001 &&
-              Math.abs(Number(loc.lng) - Number(place.lng)) < 0.0001
-          );
-        if (!isDuplicate) {
-          newPlacesToAdd.push({ ...place, id: crypto.randomUUID() });
-        }
-      }
-      if (newPlacesToAdd.length === 0) {
-        setNlError('All suggested places were already in your route.');
-        return;
-      }
-      setBucketList((prev) => [...prev, ...newPlacesToAdd]);
-      toast.success(`Added ${newPlacesToAdd.length} new places`);
-      setShowNLModal(false);
-      setNlPrompt('');
+
+      setNlPreview(result);
     } catch (err) {
-      console.error('Natural language plan failed:', err.response?.data || err.message);
-      setNlError(err.response?.data?.error || 'Failed to generate a plan. Please try again.');
+      if (err.name === 'AbortError') return;
+      console.error('Natural language plan failed:', err);
+      setNlSteps({});
+      setNlError(err.message || 'Could not generate stops. Try again.');
     } finally {
       setNlLoading(false);
     }
   };
 
-  const isEmpty = bucketList.length === 0;
+  const mergePreviewPlaces = (places) => {
+    const remainingSlots = 15 - bucketList.length;
+    const existingLocations = [...bucketList];
+    const newPlacesToAdd = [];
+
+    for (const place of places) {
+      if (newPlacesToAdd.length >= remainingSlots) break;
+      const isDuplicate =
+        existingLocations.some((loc) => isSamePlace(loc, place)) ||
+        newPlacesToAdd.some((loc) => isSamePlace(loc, place));
+      if (!isDuplicate) {
+        newPlacesToAdd.push({ ...place, id: crypto.randomUUID() });
+      }
+    }
+    return newPlacesToAdd;
+  };
+
+  const handleApplyNLStops = () => {
+    if (!nlPreview?.places?.length) return;
+    const added = mergePreviewPlaces(nlPreview.places);
+    if (!added.length) {
+      setNlError('All suggested stops are already in your route.');
+      return;
+    }
+    setBucketList((prev) => [...prev, ...added]);
+    toast.success(`Added ${added.length} stops to Route Studio`);
+    setShowNLModal(false);
+    setNlPrompt('');
+    setNlPreview(null);
+    setNlSteps({});
+  };
+
+  const canDirectViewNL =
+    bucketList.length === 0 &&
+    routeMode === 'roundtrip' &&
+    nlPreview?.distance != null &&
+    Array.isArray(nlPreview?.distanceMatrix) &&
+    nlPreview.distanceMatrix.length > 0;
+
+  const handleApplyAndOptimize = async () => {
+    if (!nlPreview?.places?.length) return;
+    const added = mergePreviewPlaces(nlPreview.places);
+    const nextList = [...bucketList, ...added];
+    const useAgentRoute = canDirectViewNL && added.length >= 2;
+    const previewSnapshot = nlPreview;
+
+    setBucketList(nextList);
+    setShowNLModal(false);
+    setNlPrompt('');
+    setNlPreview(null);
+    setNlSteps({});
+
+    if (useAgentRoute) {
+      navigate('/result', {
+        state: {
+          locations: added,
+          distance: previewSnapshot.distance,
+          mode: 'roundtrip',
+          matrix: previewSnapshot.distanceMatrix,
+          durationMatrix: previewSnapshot.durationMatrix || [],
+          estimatedMatrix: previewSnapshot.estimatedMatrix || null,
+          routeGeometry: previewSnapshot.routeGeometry || [],
+          tripId: activeTrip?.id ?? null,
+          title: activeTrip?.title ?? null,
+          isShared: Boolean(activeTrip?.isShared),
+        },
+      });
+      return;
+    }
+
+    if (nextList.length >= 2) {
+      await optimizeStops(nextList);
+    }
+  };
+
+  const radiusHud = userLocation ? (
+    <div className="radius-rail" role="group" aria-label="Focus radius">
+      <div className="radius-rail-head">
+        <Radar size={10} strokeWidth={2} aria-hidden="true" />
+        <span>Radius</span>
+      </div>
+      {RADIUS_OPTIONS.map((r) => (
+        <button
+          key={r}
+          type="button"
+          className={`radius-rail-btn num${radiusKm === r ? ' is-active' : ''}`}
+          onClick={() => setRadiusKm(r)}
+          aria-pressed={radiusKm === r}
+          title={r === 0 ? 'Turn focus radius off' : `Set ${r} km focus radius`}
+        >
+          {r === 0 ? 'Off' : `${r}km`}
+        </button>
+      ))}
+    </div>
+  ) : null;
 
   return (
-    <div className="planner">
+    <div className="page-shell">
       <AppBar
-        left={<Logo to="/plan" />}
-        center={
-          <div className="planner-search">
-            <SearchBar onAdd={handleAddLocation} disabled={bucketList.length >= 15} dark={dark} />
-          </div>
-        }
-        right={(
+        left={(
           <>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate('/trips')}>
-              <MapIcon size={15} /> <span className="hide-mobile">My trips</span>
-            </button>
-            <button type="button" className="btn btn-ai btn-sm" onClick={() => setShowAIChooser(true)}>
-              <Sparkles size={15} /> <span className="hide-mobile">AI plan</span>
-            </button>
+            <Logo to="/plan" />
+            <span className="nav-divider" aria-hidden="true" />
+            <nav className="appbar-nav" aria-label="Primary">
+              <Link to="/" className="nav-link">Home</Link>
+              <Link to="/plan" className="nav-link is-active">Studio</Link>
+              <Link to="/trips" className="nav-link">My trips</Link>
+            </nav>
           </>
+        )}
+        right={(
+          <SaveShareButtons
+            tripId={activeTrip?.id}
+            defaultTitle={bucketList[0]?.name ? `${bucketList[0].name} trip` : 'Group trip plan'}
+            onSaved={(next) => {
+              lastSyncedKeyRef.current = JSON.stringify({
+                id: next.id || null,
+                mode: routeMode,
+                stops: bucketList.map((l) => [l.name || 'Unknown', Number(l.lat), Number(l.lng)]),
+              });
+              setActiveTrip(next);
+            }}
+            onShared={(flag) => setActiveTrip((prev) => ({ ...prev, isShared: flag }))}
+            getSnapshot={buildDraftSnapshot}
+          />
         )}
       />
 
-      <div className="planner-body">
-        <div className="planner-map">
+      <main className="workspace">
+        <div className="workspace-map">
           <Map
             locations={bucketList}
-            dark={dark}
+            selectedIndex={selectedStopIdx}
+            onSelectStop={(idx) => setSelectedStopIdx((prev) => (prev === idx ? null : idx))}
             userLocation={userLocation}
             radiusKm={radiusKm}
-            onAddPlace={handleAddLocation}
-            isFull={bucketList.length >= 15}
-          />
-        </div>
-
-        {/* Map controls */}
-        <div className="map-controls">
-          {userLocation && (
-            <div className="radius-panel glass">
-              <div className="radius-head">
-                <span>Focus radius</span>
-                <b className="num">{radiusKm === 0 ? 'Off' : `${radiusKm} km`}</b>
-              </div>
-              <div className="chip-row">
-                {RADIUS_OPTIONS.map((r) => (
-                  <button key={r} type="button" className={`chip${radiusKm === r ? ' is-active' : ''}`} onClick={() => setRadiusKm(r)}>
-                    {r === 0 ? 'Off' : r}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <button
-            type="button"
-            className={`map-fab glass${userLocation ? ' is-active' : ''}`}
-            onClick={handleDetectLocation}
-            disabled={locating}
-            title="Detect my location"
-            aria-label="Detect my location"
-          >
-            {locating ? <span className="spinner" /> : <Locate size={19} />}
-          </button>
-        </div>
-
-        {/* Empty state */}
-        {isEmpty && !userLocation && (
-          <div className="planner-empty">
-            <div className="planner-empty-card glass">
-              <div className="empty-icon"><MapIcon size={26} /></div>
-              <h2>Start your trip</h2>
-              <p>Add the places you want to visit. Loopless finds the shortest loop through all of them.</p>
-              <ul>
-                <li><Search size={16} /> Search for a place in the bar above</li>
-                <li><Zap size={16} /> Add at least 2 stops, then optimize</li>
-                <li><Wand2 size={16} /> Or let AI suggest a plan for you</li>
-              </ul>
-              <button type="button" className="btn btn-ai" onClick={() => setShowAIChooser(true)}>
-                <Sparkles size={16} /> Plan with AI
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Trip panel: floating card on desktop, bottom sheet on mobile */}
-        <aside className={`planner-panel card${panelOpen ? '' : ' is-collapsed'}`}>
-          <button type="button" className="sheet-toggle" onClick={() => setPanelOpen((o) => !o)} aria-label={panelOpen ? 'Collapse trip panel' : 'Expand trip panel'}>
-            {panelOpen ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
-          </button>
-          <BucketList
-            list={bucketList}
-            loading={loading}
-            onRemove={handleRemoveLocation}
-            onClearAll={() => setBucketList([])}
-            onOptimize={handleOptimize}
-            onReorder={(newList) => setBucketList(newList)}
+            showPreviewLine
             mode={routeMode}
-            setMode={setRouteMode}
+            dockCollapsed={dockCollapsed}
+            onLocate={handleDetectLocation}
+            locating={locating}
+            radiusHud={radiusHud}
           />
-        </aside>
+        </div>
+
+        <WorkspaceDock
+          collapsed={dockCollapsed}
+          onToggleCollapse={() => setDockCollapsed((c) => !c)}
+          reopenLabel="Route Studio"
+        >
+          {({ collapseButton }) => (
+            <BucketList
+              list={bucketList}
+              selectedIdx={selectedStopIdx}
+              onSelectStop={(idx) => setSelectedStopIdx((prev) => (prev === idx ? null : idx))}
+              loading={loading}
+              locating={locating}
+              onAddLocation={handleAddLocation}
+              onRemove={handleRemoveLocation}
+              onClearAll={() => {
+                setBucketList([]);
+                setSelectedStopIdx(null);
+              }}
+              onOptimize={handleOptimize}
+              onReorder={(newList) => {
+                setBucketList(newList);
+                setSelectedStopIdx(null);
+              }}
+              onSuggestStops={() => setShowAIChooser(true)}
+              onDescribeTrip={openNLModal}
+              onAutofillNearby={() => {
+                if (bucketList.length === 0) {
+                  toast.error('Add your first stop before searching nearby places');
+                  return;
+                }
+                setShowAIModal(true);
+              }}
+              onDetectLocation={handleDetectLocation}
+              mode={routeMode}
+              setMode={setRouteMode}
+              collapseButton={collapseButton}
+            />
+          )}
+        </WorkspaceDock>
 
         {loading && (
-          <div className="planner-loading" role="status">
-            <div className="planner-loading-card glass">
+          <div className="solver-overlay" role="status" aria-live="polite">
+            <div className="solver-card">
               <span className="spinner spinner-lg" style={{ color: 'var(--accent)' }} />
-              <strong>Finding the best route…</strong>
-              <small>Running the TSP solver on real road distances</small>
+              <strong>Solving shortest road route…</strong>
+              <small>Computing OpenRouteService road matrix &amp; C++ Held-Karp TSP order</small>
             </div>
           </div>
         )}
-      </div>
+      </main>
 
       {showAIChooser && (
         <AIChooserModal
+          hasAnchor={bucketList.length > 0}
           onClose={() => setShowAIChooser(false)}
-          onAutofill={() => { setShowAIChooser(false); setShowAIModal(true); }}
-          onNaturalPlan={() => { setShowAIChooser(false); setNlError(''); setShowNLModal(true); }}
+          onAutofill={() => {
+            setShowAIChooser(false);
+            if (bucketList.length === 0) {
+              toast.error('Add a starting stop first, or describe a trip instead');
+              return;
+            }
+            setShowAIModal(true);
+          }}
+          onNaturalPlan={() => {
+            setShowAIChooser(false);
+            openNLModal();
+          }}
         />
       )}
 
       {showNLModal && (
         <NaturalPlanModal
           prompt={nlPrompt}
-          setPrompt={setNlPrompt}
+          setPrompt={(next) => {
+            setNlPrompt(next);
+            if (nlError) setNlError('');
+            if (!nlLoading && Object.keys(nlSteps).length > 0) setNlSteps({});
+          }}
           loading={nlLoading}
           error={nlError}
+          stepsState={nlSteps}
+          previewResult={nlPreview}
+          canDirectView={canDirectViewNL}
           onGenerate={handleGenerateNLPlan}
-          onClose={() => setShowNLModal(false)}
-          onBack={() => { setShowNLModal(false); setShowAIChooser(true); }}
+          onApplyStops={handleApplyNLStops}
+          onApplyAndOptimize={handleApplyAndOptimize}
+          onResetPreview={() => {
+            setNlPreview(null);
+            setNlSteps({});
+            setNlError('');
+          }}
+          onClose={() => {
+            nlAbortRef.current?.abort();
+            setNlLoading(false);
+            setNlSteps({});
+            setNlError('');
+            setShowNLModal(false);
+          }}
+          onBack={() => {
+            setShowNLModal(false);
+            setShowAIChooser(true);
+          }}
         />
       )}
 
       {showAIModal && (
         <AutofillModal
+          anchorName={bucketList[0]?.name}
           radius={aiRadius}
           setRadius={setAiRadius}
           maxStops={aiMaxStops}
@@ -372,9 +600,19 @@ const Planner = ({ bucketList, setBucketList }) => {
           loading={aiLoading}
           onGenerate={handleAIAutofill}
           onClose={() => setShowAIModal(false)}
-          onBack={() => { setShowAIModal(false); setShowAIChooser(true); }}
+          onBack={() => {
+            setShowAIModal(false);
+            setShowAIChooser(true);
+          }}
         />
       )}
+
+      <TripChat
+        tripId={activeTrip?.id}
+        isShared={activeTrip?.isShared}
+        hasRadius={Boolean(userLocation)}
+        onRevokeShare={handleRevokeShare}
+      />
     </div>
   );
 };

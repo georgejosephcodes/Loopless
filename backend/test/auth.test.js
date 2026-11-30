@@ -1,13 +1,16 @@
 const { test, before, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
+const { Webhook } = require('svix');
 const testEnv = require('./helpers/testEnv');
 
 let app;
 let redisClient;
+let User;
 
 before(async () => {
   ({ app, redisClient } = await testEnv.start());
+  User = require('../src/models/User');
 });
 
 beforeEach(async () => {
@@ -18,113 +21,135 @@ after(async () => {
   await testEnv.stop(redisClient);
 });
 
+function signWebhookPayload(payloadObj) {
+  const body = JSON.stringify(payloadObj);
+  const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const timestamp = new Date();
+  const wh = new Webhook(testEnv.TEST_CLERK_WEBHOOK_SECRET);
+  const signature = wh.sign(msgId, timestamp, body);
+  return {
+    body,
+    headers: {
+      'Content-Type': 'application/json',
+      'svix-id': msgId,
+      'svix-timestamp': String(Math.floor(timestamp.getTime() / 1000)),
+      'svix-signature': signature,
+    },
+  };
+}
+
 test('GET /api/health returns ok', async () => {
   const res = await request(app).get('/api/health');
   assert.equal(res.status, 200);
   assert.deepEqual(res.body, { status: 'ok' });
 });
 
-test('register creates a user and starts a session', async () => {
-  const res = await request(app)
-    .post('/api/auth/register')
-    .send({ name: 'Ada', email: 'ada@example.com', password: 'password123' });
-  assert.equal(res.status, 201);
-  assert.ok(res.body.accessToken);
-  assert.equal(res.body.user.email, 'ada@example.com');
-  assert.ok(res.headers['set-cookie']?.some((c) => c.startsWith('refreshToken=')));
+test('protected route rejects requests without a Clerk token', async () => {
+  const res = await request(app).get('/api/trips');
+  assert.equal(res.status, 401);
 });
 
-test('register rejects a duplicate email', async () => {
-  const payload = { name: 'Ada', email: 'dup@example.com', password: 'password123' };
-  await request(app).post('/api/auth/register').send(payload);
-  const res = await request(app).post('/api/auth/register').send(payload);
-  assert.equal(res.status, 409);
+test('protected route rejects a Clerk user missing from MongoDB and Clerk', async () => {
+  const res = await request(app)
+    .get('/api/trips')
+    .set('Authorization', `Bearer ${testEnv.TEST_TOKEN_PREFIX}user_unsynced`);
+  assert.equal(res.status, 401);
 });
 
-test('register rejects a short password', async () => {
+test('protected route auto-syncs a Clerk user on first request when missing from MongoDB', async () => {
   const res = await request(app)
-    .post('/api/auth/register')
-    .send({ name: 'Ada', email: 'short@example.com', password: '123' });
+    .get('/api/trips')
+    .set('Authorization', `Bearer ${testEnv.TEST_TOKEN_PREFIX}user_autosync`);
+  assert.equal(res.status, 200);
+  const synced = await User.findOne({ clerkUserId: 'user_autosync' });
+  assert.ok(synced);
+  assert.equal(synced.email, 'autosync@example.com');
+});
+
+test('protected route succeeds when Clerk user exists in MongoDB', async () => {
+  const { token } = await testEnv.createClerkUser('verified');
+  const res = await request(app)
+    .get('/api/trips')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.trips, []);
+});
+
+test('POST /api/webhooks/clerk rejects requests missing svix headers', async () => {
+  const res = await request(app)
+    .post('/api/webhooks/clerk')
+    .send({ type: 'user.created', data: { id: 'user_1' } });
   assert.equal(res.status, 400);
 });
 
-test('login succeeds with the right password', async () => {
-  await request(app)
-    .post('/api/auth/register')
-    .send({ name: 'Bob', email: 'bob@example.com', password: 'password123' });
+test('POST /api/webhooks/clerk rejects invalid svix signatures', async () => {
   const res = await request(app)
-    .post('/api/auth/login')
-    .send({ email: 'bob@example.com', password: 'password123' });
-  assert.equal(res.status, 200);
-  assert.ok(res.body.accessToken);
+    .post('/api/webhooks/clerk')
+    .set('svix-id', 'msg_bad')
+    .set('svix-timestamp', String(Math.floor(Date.now() / 1000)))
+    .set('svix-signature', 'v1,invalidsignature')
+    .send({ type: 'user.created', data: { id: 'user_1' } });
+  assert.equal(res.status, 400);
 });
 
-test('login rejects the wrong password', async () => {
-  await request(app)
-    .post('/api/auth/register')
-    .send({ name: 'Cara', email: 'cara@example.com', password: 'password123' });
-  const res = await request(app)
-    .post('/api/auth/login')
-    .send({ email: 'cara@example.com', password: 'wrongpass' });
-  assert.equal(res.status, 401);
-  assert.equal(res.body.error, 'Invalid email or password.');
+test('Clerk webhook user.created upserts MongoDB user and allows auth', async () => {
+  const { body, headers } = signWebhookPayload({
+    type: 'user.created',
+    data: {
+      id: 'user_clerk_123',
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      email_addresses: [{ email_address: 'ada@example.com' }],
+    },
+  });
+
+  const whRes = await request(app).post('/api/webhooks/clerk').set(headers).send(body);
+  assert.equal(whRes.status, 200);
+  assert.deepEqual(whRes.body, { received: true });
+
+  const user = await User.findOne({ clerkUserId: 'user_clerk_123' });
+  assert.ok(user);
+  assert.equal(user.name, 'Ada Lovelace');
+  assert.equal(user.email, 'ada@example.com');
+
+  const tripsRes = await request(app)
+    .get('/api/trips')
+    .set('Authorization', `Bearer ${testEnv.TEST_TOKEN_PREFIX}user_clerk_123`);
+  assert.equal(tripsRes.status, 200);
 });
 
-test('login rejects an unknown email with the same message (no user enumeration)', async () => {
-  const res = await request(app)
-    .post('/api/auth/login')
-    .send({ email: 'nobody@example.com', password: 'whatever1' });
-  assert.equal(res.status, 401);
-  assert.equal(res.body.error, 'Invalid email or password.');
+test('Clerk webhook user.updated updates existing MongoDB user', async () => {
+  await User.create({ clerkUserId: 'user_clerk_upd', name: 'Old Name', email: 'old@example.com' });
+
+  const { body, headers } = signWebhookPayload({
+    type: 'user.updated',
+    data: {
+      id: 'user_clerk_upd',
+      first_name: 'New',
+      last_name: 'Name',
+      email_addresses: [{ email_address: 'new@example.com' }],
+    },
+  });
+
+  const whRes = await request(app).post('/api/webhooks/clerk').set(headers).send(body);
+  assert.equal(whRes.status, 200);
+
+  const user = await User.findOne({ clerkUserId: 'user_clerk_upd' });
+  assert.equal(user.name, 'New Name');
+  assert.equal(user.email, 'new@example.com');
 });
 
-test('GET /api/auth/me requires a bearer token', async () => {
-  const res = await request(app).get('/api/auth/me');
-  assert.equal(res.status, 401);
-});
+test('Clerk webhook user.deleted removes MongoDB user', async () => {
+  await User.create({ clerkUserId: 'user_clerk_del', name: 'Del User', email: 'del@example.com' });
 
-test('GET /api/auth/me returns the current user for a valid token', async () => {
-  const registerRes = await request(app)
-    .post('/api/auth/register')
-    .send({ name: 'Dee', email: 'dee@example.com', password: 'password123' });
-  const res = await request(app)
-    .get('/api/auth/me')
-    .set('Authorization', `Bearer ${registerRes.body.accessToken}`);
-  assert.equal(res.status, 200);
-  assert.equal(res.body.user.email, 'dee@example.com');
-});
+  const { body, headers } = signWebhookPayload({
+    type: 'user.deleted',
+    data: { id: 'user_clerk_del' },
+  });
 
-test('logout clears the session cookie', async () => {
-  const registerRes = await request(app)
-    .post('/api/auth/register')
-    .send({ name: 'Hank', email: 'hank@example.com', password: 'password123' });
-  const res = await request(app).post('/api/auth/logout').set('Cookie', registerRes.headers['set-cookie']);
-  assert.equal(res.status, 204);
-});
+  const whRes = await request(app).post('/api/webhooks/clerk').set(headers).send(body);
+  assert.equal(whRes.status, 200);
 
-test('11th failed login for the same email is rate-limited', async () => {
-  await request(app)
-    .post('/api/auth/register')
-    .send({ name: 'Eve', email: 'eve@example.com', password: 'password123' });
-
-  for (let i = 0; i < 10; i++) {
-    await request(app).post('/api/auth/login').send({ email: 'eve@example.com', password: 'wrongpass' });
-  }
-  const res = await request(app).post('/api/auth/login').send({ email: 'eve@example.com', password: 'wrongpass' });
-  assert.equal(res.status, 429);
-});
-
-test("failed logins for one email do not block a different email's attempts", async () => {
-  await request(app)
-    .post('/api/auth/register')
-    .send({ name: 'Frank', email: 'frank@example.com', password: 'password123' });
-  await request(app)
-    .post('/api/auth/register')
-    .send({ name: 'Grace', email: 'grace@example.com', password: 'password123' });
-
-  for (let i = 0; i < 10; i++) {
-    await request(app).post('/api/auth/login').send({ email: 'frank@example.com', password: 'wrongpass' });
-  }
-  const res = await request(app).post('/api/auth/login').send({ email: 'grace@example.com', password: 'wrongpass' });
-  assert.notEqual(res.status, 429);
+  const user = await User.findOne({ clerkUserId: 'user_clerk_del' });
+  assert.equal(user, null);
 });

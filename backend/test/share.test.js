@@ -24,10 +24,7 @@ function makeLocations(n) {
 const validSnapshot = () => ({ locations: makeLocations(3), totalDistanceKm: 12.5, mode: 'roundtrip' });
 
 async function registerAndCreateTrip(suffix) {
-  const reg = await request(app)
-    .post('/api/auth/register')
-    .send({ name: 'Sharer', email: `sharer-${suffix}@example.com`, password: 'password123' });
-  const token = reg.body.accessToken;
+  const { token } = await testEnv.createClerkUser(suffix, { name: 'Sharer', email: `sharer-${suffix}@example.com` });
   const created = await request(app)
     .post('/api/trips')
     .set('Authorization', `Bearer ${token}`)
@@ -45,12 +42,13 @@ test('enabling share returns a token and public url', async () => {
 
 test("a non-owner cannot enable sharing on someone else's trip", async () => {
   const { tripId } = await registerAndCreateTrip('victim');
-  const otherReg = await request(app)
-    .post('/api/auth/register')
-    .send({ name: 'Intruder', email: 'intruder@example.com', password: 'password123' });
+  const { token: otherToken } = await testEnv.createClerkUser('intruder', {
+    name: 'Intruder',
+    email: 'intruder@example.com',
+  });
   const res = await request(app)
     .post(`/api/trips/${tripId}/share`)
-    .set('Authorization', `Bearer ${otherReg.body.accessToken}`);
+    .set('Authorization', `Bearer ${otherToken}`);
   assert.equal(res.status, 404);
 });
 

@@ -8,8 +8,8 @@ const str = (v, max) => String(v ?? '').slice(0, max);
 class SnapshotError extends Error {}
 
 function cleanLocations(input) {
-  if (!Array.isArray(input) || input.length < 1 || input.length > MAX_LOCATIONS + 1) {
-    throw new SnapshotError(`locations must have 1-${MAX_LOCATIONS} entries.`);
+  if (!Array.isArray(input) || input.length > MAX_LOCATIONS + 1) {
+    throw new SnapshotError(`locations must have 0-${MAX_LOCATIONS} entries.`);
   }
   return input.map((l) => {
     if (!isNum(l?.lat) || !isNum(l?.lng) || l.lat < -90 || l.lat > 90 || l.lng < -180 || l.lng > 180) {
