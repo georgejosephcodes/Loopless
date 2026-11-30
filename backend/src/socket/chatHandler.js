@@ -190,6 +190,7 @@ function registerChatHandlers(io, socket) {
 
       socket.emit('room-joined', {
         tripId,
+        selfUserId: user.id,
         role,
         participants,
         messages,
