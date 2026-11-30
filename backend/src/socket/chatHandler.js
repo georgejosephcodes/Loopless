@@ -10,6 +10,7 @@ const RATE_MAX_MESSAGES = 12;
 
 const tripRoomName = (tripId) => `trip:${tripId}`;
 const userRoomName = (tripId, userId) => `trip:${tripId}:user:${userId}`;
+const asObject = (val) => (val && typeof val === 'object' && !Array.isArray(val) ? val : {});
 
 function serializeMessage(doc) {
   return {
@@ -32,15 +33,18 @@ function serializeBannedUsers(trip) {
   }));
 }
 
-async function getParticipants(io, tripId, excludeSocketId = null) {
-  const sockets = await io.in(tripRoomName(tripId)).fetchSockets();
+async function getParticipants(io, tripId, { excludeSocketId = null, excludeUserIds = [] } = {}) {
+  const id = String(tripId);
+  const excluded = new Set(excludeUserIds.map(String));
+  const sockets = await io.in(tripRoomName(id)).fetchSockets();
   const byUser = new Map();
 
   for (const s of sockets) {
     if (excludeSocketId && s.id === excludeSocketId) continue;
     const u = s.data?.user;
-    if (!u?.id) continue;
-    const role = s.data?.room?.tripId === String(tripId) ? s.data.room.role : 'member';
+    if (!u?.id || excluded.has(u.id)) continue;
+    if (s.data?.room?.tripId !== id) continue;
+    const role = s.data.room.role === 'admin' ? 'admin' : 'member';
     const existing = byUser.get(u.id);
     if (!existing || role === 'admin') {
       byUser.set(u.id, { userId: u.id, name: u.name, role });
@@ -97,8 +101,9 @@ async function leaveCurrentRoom(io, socket) {
   io.to(prevTripRoom).emit('participants-updated', { participants });
 }
 
-async function resolveTripForJoin(user, { tripId, shareToken }) {
-  if (tripId && mongoose.isValidObjectId(tripId)) {
+async function resolveTripForJoin(user, payload) {
+  const { tripId, shareToken } = asObject(payload);
+  if (typeof tripId === 'string' && mongoose.isValidObjectId(tripId)) {
     const trip = await Trip.findById(tripId);
     if (!trip) return { error: ['NOT_FOUND', 'Trip not found.'] };
     if (String(trip.owner) !== user.id) {
@@ -131,6 +136,7 @@ async function evictUserFromRoom(io, tripId, targetUserId, eventName, message) {
   }
 
   io.to(targetUserRoom).emit(eventName, { tripId: String(tripId), message });
+  io.in(targetUserRoom).local.socketsLeave([tripRoom, targetUserRoom]);
   io.in(targetUserRoom).socketsLeave([tripRoom, targetUserRoom]);
 
   return targetName;
@@ -156,9 +162,9 @@ async function persistAndBroadcastSystemMessage(io, tripId, text) {
 function registerChatHandlers(io, socket) {
   const { user } = socket.data;
 
-  socket.on('join-room', async (payload = {}) => {
+  socket.on('join-room', async (payload) => {
     try {
-      const { trip, role, error } = await resolveTripForJoin(user, payload || {});
+      const { trip, role, error } = await resolveTripForJoin(user, payload);
       if (error) {
         emitRoomError(socket, error[0], error[1]);
         return;
@@ -204,10 +210,11 @@ function registerChatHandlers(io, socket) {
     }
   });
 
-  socket.on('send-message', async ({ tripId, text } = {}) => {
+  socket.on('send-message', async (payload) => {
     try {
-      const id = String(tripId || '');
-      if (socket.data.room?.tripId !== id || !socket.rooms.has(tripRoomName(id))) {
+      const { tripId, text } = asObject(payload);
+      const id = typeof tripId === 'string' ? tripId : '';
+      if (!id || socket.data.room?.tripId !== id || !socket.rooms.has(tripRoomName(id))) {
         emitRoomError(socket, 'NOT_IN_ROOM', 'Join the trip chat room before sending messages.');
         return;
       }
@@ -265,16 +272,17 @@ function registerChatHandlers(io, socket) {
     }
   });
 
-  socket.on('kick-user', async ({ tripId, targetUserId } = {}) => {
+  socket.on('kick-user', async (payload) => {
     try {
-      const id = String(tripId || '');
+      const { tripId, targetUserId } = asObject(payload);
+      const id = typeof tripId === 'string' ? tripId : '';
       if (!requireAdminInRoom(socket, id)) return;
-      if (!mongoose.isValidObjectId(targetUserId) || String(targetUserId) === user.id) {
+      if (typeof targetUserId !== 'string' || !mongoose.isValidObjectId(targetUserId) || targetUserId === user.id) {
         emitRoomError(socket, 'INVALID_TARGET', 'Cannot kick this user.');
         return;
       }
 
-      const targetId = String(targetUserId);
+      const targetId = targetUserId;
       const activeName = await evictUserFromRoom(
         io,
         id,
@@ -285,7 +293,7 @@ function registerChatHandlers(io, socket) {
       const targetName = await resolveTargetName(targetId, activeName);
       await persistAndBroadcastSystemMessage(io, id, `${targetName} was removed from the room by the admin.`);
 
-      const participants = await getParticipants(io, id);
+      const participants = await getParticipants(io, id, { excludeUserIds: [targetId] });
       io.to(tripRoomName(id)).emit('participants-updated', { participants });
     } catch (err) {
       console.error('kick-user error:', err);
@@ -293,16 +301,17 @@ function registerChatHandlers(io, socket) {
     }
   });
 
-  socket.on('ban-user', async ({ tripId, targetUserId } = {}) => {
+  socket.on('ban-user', async (payload) => {
     try {
-      const id = String(tripId || '');
+      const { tripId, targetUserId } = asObject(payload);
+      const id = typeof tripId === 'string' ? tripId : '';
       if (!requireAdminInRoom(socket, id)) return;
-      if (!mongoose.isValidObjectId(targetUserId) || String(targetUserId) === user.id) {
+      if (typeof targetUserId !== 'string' || !mongoose.isValidObjectId(targetUserId) || targetUserId === user.id) {
         emitRoomError(socket, 'INVALID_TARGET', 'Cannot ban this user.');
         return;
       }
 
-      const targetId = String(targetUserId);
+      const targetId = targetUserId;
       const activeName = await evictUserFromRoom(
         io,
         id,
@@ -326,7 +335,7 @@ function registerChatHandlers(io, socket) {
 
       await persistAndBroadcastSystemMessage(io, id, `${targetName} was banned from the room by the admin.`);
 
-      const participants = await getParticipants(io, id);
+      const participants = await getParticipants(io, id, { excludeUserIds: [targetId] });
       io.to(tripRoomName(id)).emit('participants-updated', { participants });
       io.to(userRoomName(id, user.id)).emit('banned-users-updated', {
         bannedUsers: serializeBannedUsers(trip),
@@ -337,16 +346,17 @@ function registerChatHandlers(io, socket) {
     }
   });
 
-  socket.on('unban-user', async ({ tripId, targetUserId } = {}) => {
+  socket.on('unban-user', async (payload) => {
     try {
-      const id = String(tripId || '');
+      const { tripId, targetUserId } = asObject(payload);
+      const id = typeof tripId === 'string' ? tripId : '';
       if (!requireAdminInRoom(socket, id)) return;
-      if (!mongoose.isValidObjectId(targetUserId)) {
+      if (typeof targetUserId !== 'string' || !mongoose.isValidObjectId(targetUserId)) {
         emitRoomError(socket, 'INVALID_TARGET', 'Invalid user.');
         return;
       }
 
-      const targetId = String(targetUserId);
+      const targetId = targetUserId;
       const trip = await Trip.findByIdAndUpdate(
         id,
         { $pull: { bannedUsers: { userId: targetId } } },
@@ -366,9 +376,10 @@ function registerChatHandlers(io, socket) {
     }
   });
 
-  socket.on('clear-chat', async ({ tripId } = {}) => {
+  socket.on('clear-chat', async (payload) => {
     try {
-      const id = String(tripId || '');
+      const { tripId } = asObject(payload);
+      const id = typeof tripId === 'string' ? tripId : '';
       if (!requireAdminInRoom(socket, id)) return;
 
       await ChatMessage.deleteMany({ tripId: id });
@@ -384,7 +395,7 @@ function registerChatHandlers(io, socket) {
       if (io._closing) return;
       const room = socket.data.room;
       if (!room?.tripId) return;
-      const participants = await getParticipants(io, room.tripId, socket.id);
+      const participants = await getParticipants(io, room.tripId, { excludeSocketId: socket.id });
       io.to(tripRoomName(room.tripId)).emit('participants-updated', { participants });
     } catch (err) {
       if (err?.name !== 'ClientClosedError' && err?.message !== 'The client is closed') {

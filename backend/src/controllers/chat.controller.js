@@ -64,3 +64,4 @@ exports.clearHistory = async (req, res) => {
 
   res.status(204).end();
 };
+

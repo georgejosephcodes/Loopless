@@ -1,17 +1,39 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import ItineraryView from '../components/ItineraryView';
 import AppBar from '../components/AppBar';
 import Logo from '../components/Logo';
 import SaveShareButtons from '../components/SaveShareButtons';
+import TripChat from '../components/TripChat';
+import { useApi, errorMessage } from '../lib/api';
 import { buildGoogleMapsUrl } from '../utils/mapsExport';
 
 const SmartItinerary = () => {
   const { state } = useLocation();
   const navigate = useNavigate();
+  const api = useApi();
 
-  const [saved, setSaved] = useState({ id: state?.tripId ?? null, title: state?.title ?? null });
+  const [saved, setSaved] = useState({
+    id: state?.tripId ?? null,
+    title: state?.title ?? null,
+    isShared: Boolean(state?.isShared),
+  });
+
+  const handleRevokeShare = useCallback(
+    async (deleteChat) => {
+      if (!saved.id) return;
+      try {
+        await api.delete(`/api/trips/${saved.id}/share?deleteChat=${Boolean(deleteChat)}`);
+        setSaved((prev) => ({ ...prev, isShared: false }));
+        toast.success('Public sharing turned off');
+      } catch (err) {
+        toast.error(errorMessage(err, 'Could not turn off sharing'));
+      }
+    },
+    [api, saved.id]
+  );
 
   useEffect(() => {
     if (!state || !Array.isArray(state.itinerary) || state.itinerary.length === 0) {
@@ -46,6 +68,7 @@ const SmartItinerary = () => {
         settings,
         tripId: saved.id,
         title: saved.title,
+        isShared: saved.isShared,
       },
     });
   };
@@ -84,6 +107,7 @@ const SmartItinerary = () => {
               tripId={saved.id}
               defaultTitle={`${locations[0].name} trip`}
               onSaved={setSaved}
+              onShared={(flag) => setSaved((prev) => ({ ...prev, isShared: flag }))}
               getSnapshot={() => ({
                 locations,
                 totalDistanceKm,
@@ -109,6 +133,12 @@ const SmartItinerary = () => {
         totalDistanceKm={totalDistanceKm}
         title={saved.title || 'Day-by-Day Schedule'}
         subtitle={mode === 'oneway' ? 'One-way itinerary' : 'Round-trip itinerary'}
+      />
+
+      <TripChat
+        tripId={saved.id}
+        isShared={saved.isShared}
+        onRevokeShare={handleRevokeShare}
       />
     </div>
   );

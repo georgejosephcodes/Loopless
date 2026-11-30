@@ -151,18 +151,23 @@ exports.revokeShare = async (req, res) => {
     }
 
     const sockets = await io.in(room).fetchSockets();
+    const evictedUserIds = [];
     for (const s of sockets) {
       const uid = s.data?.user?.id;
       if (uid && uid !== req.userId) {
+        evictedUserIds.push(uid);
         if (s.data?.room?.tripId === tripId) {
           s.data.room = null;
         }
-        io.in(userRoomName(tripId, uid)).socketsLeave([room, userRoomName(tripId, uid)]);
+        const targetUserRoom = userRoomName(tripId, uid);
+        io.in(targetUserRoom).local.socketsLeave([room, targetUserRoom]);
+        io.in(targetUserRoom).socketsLeave([room, targetUserRoom]);
       }
     }
+    io.in(room).except(ownerRoom).local.socketsLeave(room);
     io.in(room).except(ownerRoom).socketsLeave(room);
 
-    const participants = await getParticipants(io, tripId);
+    const participants = await getParticipants(io, tripId, { excludeUserIds: evictedUserIds });
     io.to(room).emit('participants-updated', { participants });
   }
 

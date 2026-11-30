@@ -9,7 +9,7 @@ import { useApi, errorMessage } from '../lib/api';
 /**
  * Save / Share controls for Route & Itinerary screens.
  */
-const SaveShareButtons = ({ getSnapshot, tripId, defaultTitle, onSaved }) => {
+const SaveShareButtons = ({ getSnapshot, tripId, defaultTitle, onSaved, onShared }) => {
   const { isSignedIn } = useAuth();
   const api = useApi();
   const navigate = useNavigate();
@@ -31,12 +31,13 @@ const SaveShareButtons = ({ getSnapshot, tripId, defaultTitle, onSaved }) => {
     const { data } = tripId
       ? await api.put(`/api/trips/${tripId}`, { snapshot })
       : await api.post('/api/trips', { title: newTitle, snapshot });
-    onSaved({ id: data.id, title: data.title });
+    onSaved({ id: data.id, title: data.title, isShared: Boolean(data.isShared) });
     return data.id;
   };
 
   const copyShareLink = async (id) => {
     const { data } = await api.post(`/api/trips/${id}/share`);
+    onShared?.(true);
     const url = `${window.location.origin}/shared/${data.shareToken}`;
     try {
       await navigator.clipboard.writeText(url);

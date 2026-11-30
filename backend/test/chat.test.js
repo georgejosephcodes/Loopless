@@ -444,3 +444,70 @@ test('PUT /api/trips/:id broadcasts trip:updated; revokeShare respects deleteCha
   }
 });
 
+test('null or non-object socket payloads emit room-error without crashing server', async () => {
+  const { ownerToken, tripId } = await createSharedTrip('nullpayload');
+  const adminSock = await connectAuthSocket(ownerToken);
+  try {
+    const jP = waitForEvent(adminSock, 'room-joined');
+    adminSock.emit('join-room', { tripId });
+    await jP;
+
+    for (const ev of ['send-message', 'kick-user', 'ban-user', 'unban-user', 'clear-chat']) {
+      const errP = waitForEvent(adminSock, 'room-error');
+      adminSock.emit(ev, null);
+      const err = await errP;
+      assert.ok(err.code);
+    }
+  } finally {
+    adminSock.close();
+  }
+});
+
+test('participants-updated excludes evicted users immediately and evicted sockets cannot send messages', async () => {
+  const { ownerToken, tripId, shareToken } = await createSharedTrip('evict-roster');
+  const { user: bob, token: bobToken } = await testEnv.createClerkUser('bob-evict', { name: 'Bob' });
+
+  const adminSock = await connectAuthSocket(ownerToken);
+  const bobSock = await connectAuthSocket(bobToken);
+  try {
+    const jA = waitForEvent(adminSock, 'room-joined');
+    adminSock.emit('join-room', { tripId });
+    await jA;
+
+    const jB = waitForEvent(bobSock, 'room-joined');
+    const pOnJoin = waitForEvent(adminSock, 'participants-updated');
+    bobSock.emit('join-room', { shareToken });
+    await Promise.all([jB, pOnJoin]);
+
+    const pAfterKick = waitForEvent(adminSock, 'participants-updated');
+    const kickedP = waitForEvent(bobSock, 'room-kicked');
+    adminSock.emit('kick-user', { tripId, targetUserId: String(bob._id) });
+    const [, rosterAfterKick] = await Promise.all([kickedP, pAfterKick]);
+    assert.equal(rosterAfterKick.participants.length, 1);
+    assert.ok(rosterAfterKick.participants.every((p) => p.userId !== String(bob._id)));
+
+    const sendErrP = waitForEvent(bobSock, 'room-error');
+    bobSock.emit('send-message', { tripId, text: 'Ghost message' });
+    const sendErr = await sendErrP;
+    assert.equal(sendErr.code, 'NOT_IN_ROOM');
+
+    const jB2 = waitForEvent(bobSock, 'room-joined');
+    const pOnRejoin = waitForEvent(adminSock, 'participants-updated');
+    bobSock.emit('join-room', { shareToken });
+    await Promise.all([jB2, pOnRejoin]);
+
+    const pAfterRevoke = waitForEvent(adminSock, 'participants-updated');
+    const revokedP = waitForEvent(bobSock, 'share:revoked');
+    const revRes = await request(app)
+      .delete(`/api/trips/${tripId}/share?deleteChat=false`)
+      .set('Authorization', `Bearer ${ownerToken}`);
+    assert.equal(revRes.status, 204);
+    const [, rosterAfterRevoke] = await Promise.all([revokedP, pAfterRevoke]);
+    assert.equal(rosterAfterRevoke.participants.length, 1);
+    assert.ok(rosterAfterRevoke.participants.every((p) => p.userId !== String(bob._id)));
+  } finally {
+    adminSock.close();
+    bobSock.close();
+  }
+});
+

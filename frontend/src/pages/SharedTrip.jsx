@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { Eye, Compass, ExternalLink, X } from 'lucide-react';
 import RouteMap from '../components/Map';
 import ItineraryView from '../components/ItineraryView';
@@ -8,6 +9,7 @@ import Logo from '../components/Logo';
 import RouteStops from '../components/RouteStops';
 import StatTile from '../components/StatTile';
 import WorkspaceDock from '../components/WorkspaceDock';
+import TripChat from '../components/TripChat';
 import { BrokenLinkIllustration, LostCompassIllustration } from '../components/Illustrations';
 import api from '../lib/api';
 import { buildPathWithDistances } from '../utils/route';
@@ -61,6 +63,16 @@ const SharedTrip = () => {
     const mapIndex = stops[i].isReturn ? 0 : i;
     setSelectedIdx((prev) => (prev === mapIndex ? null : mapIndex));
   };
+
+  const handleTripUpdated = useCallback((payload) => {
+    setTrip((prev) => (prev ? { ...prev, ...payload } : prev));
+    toast('Owner updated the route');
+  }, []);
+
+  const handleShareRevoked = useCallback(() => {
+    setStatus('notfound');
+    toast.error('Sharing was turned off by the owner');
+  }, []);
 
   return (
     <div className="page-shell">
@@ -156,6 +168,8 @@ const SharedTrip = () => {
               locations={locations}
               routePath={locations}
               roadPath={snapshot.routeGeometry}
+              showPreviewLine
+              mode={mode}
               selectedIndex={selectedIdx}
               onSelectStop={(idx) => setSelectedIdx((prev) => (prev === idx ? null : idx))}
               dockCollapsed={dockCollapsed}
@@ -212,6 +226,14 @@ const SharedTrip = () => {
             )}
           </WorkspaceDock>
         </main>
+      )}
+
+      {status === 'ready' && (
+        <TripChat
+          shareToken={token}
+          onTripUpdated={handleTripUpdated}
+          onShareRevoked={handleShareRevoked}
+        />
       )}
     </div>
   );

@@ -2,7 +2,7 @@
 
 .trip-chat-fab {
   position: fixed;
-  right: 16px;
+  right: 68px;
   bottom: 24px;
   z-index: 850;
   display: inline-flex;
@@ -403,13 +403,17 @@
   accent-color: var(--danger);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 959px) {
   .trip-chat-fab {
-    bottom: 76px;
-    right: 12px;
+    top: calc(var(--appbar-h) + 12px);
+    right: 60px;
+    bottom: auto;
   }
+}
 
+@media (max-width: 640px) {
   .trip-chat-drawer {
     width: 100vw;
   }
 }
+

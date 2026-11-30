@@ -62,11 +62,9 @@ function TripChatInner({
   }, [isOpen, chat.messages.length]);
 
   const toggleOpen = () => {
-    setIsOpen((prev) => {
-      const next = !prev;
-      if (next) chat.markRead();
-      return next;
-    });
+    const next = !isOpen;
+    setIsOpen(next);
+    if (next) chat.markRead();
   };
 
   const handleSubmit = (e) => {
@@ -473,3 +471,4 @@ const TripChat = (props) => {
 };
 
 export default TripChat;
+

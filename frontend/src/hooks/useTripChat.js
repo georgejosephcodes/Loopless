@@ -24,12 +24,17 @@ export function useTripChat({ tripId, shareToken, isOpen, onTripUpdated, onShare
 
   const socketRef = useRef(null);
   const isOpenRef = useRef(isOpen);
+  const statusRef = useRef(status);
   const selfUserIdRef = useRef(selfUserId);
   const callbacksRef = useRef({ onTripUpdated, onShareRevoked });
 
   useEffect(() => {
     isOpenRef.current = isOpen;
   }, [isOpen]);
+
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
 
   useEffect(() => {
     selfUserIdRef.current = selfUserId;
@@ -59,8 +64,21 @@ export function useTripChat({ tripId, shareToken, isOpen, onTripUpdated, onShare
     };
 
     socket.on('connect', () => {
+      if (
+        statusRef.current === 'kicked' ||
+        statusRef.current === 'banned' ||
+        statusRef.current === 'revoked'
+      ) {
+        return;
+      }
       setError('');
       emitJoin();
+    });
+
+    socket.on('disconnect', () => {
+      if (statusRef.current === 'connected') {
+        setStatus('connecting');
+      }
     });
 
     socket.on('connect_error', (err) => {
@@ -193,7 +211,8 @@ export function useTripChat({ tripId, shareToken, isOpen, onTripUpdated, onShare
   }, [activeTripId, role]);
 
   const rejoin = useCallback(() => {
-    if (!socketRef.current || status === 'banned') return;
+    if (!socketRef.current || status === 'banned' || status === 'revoked') return;
+    statusRef.current = 'connecting';
     setStatus('connecting');
     setError('');
     if (!socketRef.current.connected) {
@@ -223,3 +242,4 @@ export function useTripChat({ tripId, shareToken, isOpen, onTripUpdated, onShare
     markRead,
   };
 }
+

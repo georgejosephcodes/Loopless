@@ -1,6 +1,7 @@
-import React, { useMemo, useEffect, useState } from 'react';
+import React, { useMemo, useEffect, useState, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import toast from 'react-hot-toast';
 import { ArrowLeft, CalendarClock, ExternalLink, X } from 'lucide-react';
 import RouteMap from '../components/Map';
 import AppBar from '../components/AppBar';
@@ -10,6 +11,8 @@ import RouteStops from '../components/RouteStops';
 import StatTile from '../components/StatTile';
 import SaveShareButtons from '../components/SaveShareButtons';
 import WorkspaceDock from '../components/WorkspaceDock';
+import TripChat from '../components/TripChat';
+import { useApi, errorMessage } from '../lib/api';
 import { buildPathWithDistances } from '../utils/route';
 import { buildGoogleMapsUrl } from '../utils/mapsExport';
 import { TIME_OPTIONS } from '../utils/timeOptions';
@@ -37,6 +40,7 @@ function formatDriveMins(totalSecs) {
 const Result = ({ onRestoreStops }) => {
   const { state } = useLocation();
   const navigate = useNavigate();
+  const authApi = useApi();
 
   const [selectedIdx, setSelectedIdx] = useState(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -55,7 +59,25 @@ const Result = ({ onRestoreStops }) => {
       : {}
   );
 
-  const [saved, setSaved] = useState({ id: state?.tripId ?? null, title: state?.title ?? null });
+  const [saved, setSaved] = useState({
+    id: state?.tripId ?? null,
+    title: state?.title ?? null,
+    isShared: Boolean(state?.isShared),
+  });
+
+  const handleRevokeShare = useCallback(
+    async (deleteChat) => {
+      if (!saved.id) return;
+      try {
+        await authApi.delete(`/api/trips/${saved.id}/share?deleteChat=${Boolean(deleteChat)}`);
+        setSaved((prev) => ({ ...prev, isShared: false }));
+        toast.success('Public sharing turned off');
+      } catch (err) {
+        toast.error(errorMessage(err, 'Could not turn off sharing'));
+      }
+    },
+    [authApi, saved.id]
+  );
 
   useEffect(() => {
     if (!state || !Array.isArray(state.locations) || state.locations.length === 0) {
@@ -183,6 +205,7 @@ const Result = ({ onRestoreStops }) => {
           settings: { startTime, endTime, visitStyle, customMinutesByStop, stayMinutes },
           tripId: saved.id,
           title: saved.title,
+          isShared: saved.isShared,
         },
       });
     } catch (err) {
@@ -229,6 +252,7 @@ const Result = ({ onRestoreStops }) => {
               tripId={saved.id}
               defaultTitle={`${locations[0].name} trip`}
               onSaved={setSaved}
+              onShared={(flag) => setSaved((prev) => ({ ...prev, isShared: flag }))}
               getSnapshot={() => ({
                 locations,
                 totalDistanceKm,
@@ -250,6 +274,8 @@ const Result = ({ onRestoreStops }) => {
             locations={locations}
             routePath={locations}
             roadPath={routeGeometry}
+            showPreviewLine
+            mode={mode}
             selectedIndex={selectedIdx}
             onSelectStop={(idx) => setSelectedIdx((prev) => (prev === idx ? null : idx))}
             dockCollapsed={dockCollapsed}
@@ -284,8 +310,8 @@ const Result = ({ onRestoreStops }) => {
               </div>
 
               <div className="telemetry-grid">
-                <StatTile label="Distance" value={`${totalDistanceKm.toFixed(2)} km`} color="var(--accent-ink)" />
-                <StatTile label="Drive time" value={formatDriveMins(totalDriveSeconds)} color="var(--teal-ink)" />
+                <StatTile label="Distance" value={`${totalDistanceKm.toFixed(2)} km`} />
+                <StatTile label="Drive time" value={formatDriveMins(totalDriveSeconds)} />
                 <StatTile label="Mode" value={mode === 'oneway' ? 'One-way' : 'Loop'} />
               </div>
 
@@ -306,13 +332,13 @@ const Result = ({ onRestoreStops }) => {
               <div className="dock-footer">
                 <button
                   type="button"
-                  className="btn btn-accent btn-lg btn-block"
+                  className="btn btn-primary btn-lg btn-block"
                   onClick={() => {
                     setItineraryError('');
                     setShowItineraryModal(true);
                   }}
                 >
-                  <CalendarClock size={16} strokeWidth={1.75} /> Build day-by-day schedule
+                  <CalendarClock size={16} strokeWidth={1.5} /> Build day-by-day schedule
                 </button>
               </div>
             </>
@@ -339,7 +365,7 @@ const Result = ({ onRestoreStops }) => {
               </button>
               <button
                 type="button"
-                className="btn btn-accent"
+                className="btn btn-primary"
                 onClick={handleGenerateItinerary}
                 disabled={itineraryLoading}
               >
@@ -460,6 +486,12 @@ const Result = ({ onRestoreStops }) => {
           )}
         </Modal>
       )}
+
+      <TripChat
+        tripId={saved.id}
+        isShared={saved.isShared}
+        onRevokeShare={handleRevokeShare}
+      />
     </div>
   );
 };

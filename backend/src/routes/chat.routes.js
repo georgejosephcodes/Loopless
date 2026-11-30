@@ -9,3 +9,4 @@ router.get('/:tripId/history', ctrl.getHistory);
 router.delete('/:tripId/history', ctrl.clearHistory);
 
 module.exports = router;
+

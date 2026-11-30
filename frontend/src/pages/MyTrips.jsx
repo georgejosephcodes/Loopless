@@ -32,6 +32,8 @@ const MyTrips = () => {
   const [filter, setFilter] = useState('all'); // 'all' | 'shared'
   const [renaming, setRenaming] = useState(null);
   const [deleting, setDeleting] = useState(null);
+  const [revoking, setRevoking] = useState(null);
+  const [deleteChatOnRevoke, setDeleteChatOnRevoke] = useState(false);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -80,6 +82,7 @@ const MyTrips = () => {
         settings: s.settings,
         tripId: data.id,
         title: data.title,
+        isShared: Boolean(data.isShared),
       };
       if (s.itinerary?.length) {
         navigate('/itinerary', {
@@ -148,13 +151,22 @@ const MyTrips = () => {
     }
   };
 
-  const revoke = async (trip) => {
+  const startRevoke = (trip) => {
+    setDeleteChatOnRevoke(false);
+    setRevoking(trip);
+  };
+
+  const confirmRevoke = async () => {
+    setBusy(true);
     try {
-      await api.delete(`/api/trips/${trip.id}/share`);
-      patch(trip.id, { isShared: false, shareToken: null });
-      toast.success('Public sharing turned off');
+      await api.delete(`/api/trips/${revoking.id}/share?deleteChat=${Boolean(deleteChatOnRevoke)}`);
+      patch(revoking.id, { isShared: false, shareToken: null });
+      setRevoking(null);
+      toast.success(deleteChatOnRevoke ? 'Sharing turned off & chat deleted' : 'Public sharing turned off');
     } catch (err) {
       toast.error(errorMessage(err, 'Could not turn off sharing'));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -356,7 +368,7 @@ const MyTrips = () => {
                       <button
                         type="button"
                         className="icon-btn icon-btn-sm"
-                        onClick={() => revoke(trip)}
+                        onClick={() => startRevoke(trip)}
                         title="Turn off sharing"
                         aria-label="Turn off sharing"
                       >
@@ -419,6 +431,36 @@ const MyTrips = () => {
               />
             </label>
           </form>
+        </Modal>
+      )}
+
+      {revoking && (
+        <Modal
+          title="Turn off public sharing?"
+          description={`The share link for "${revoking.title}" will stop working and live chat viewers will be disconnected.`}
+          onClose={() => setRevoking(null)}
+          busy={busy}
+          actions={(
+            <>
+              <button type="button" className="btn btn-secondary" onClick={() => setRevoking(null)} disabled={busy}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-danger" onClick={confirmRevoke} disabled={busy}>
+                {busy && <span className="spinner" />} Turn off sharing
+              </button>
+            </>
+          )}
+        >
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={deleteChatOnRevoke}
+              onChange={(e) => setDeleteChatOnRevoke(e.target.checked)}
+              disabled={busy}
+              style={{ width: 16, height: 16, accentColor: 'var(--danger)' }}
+            />
+            <span>Also delete chat history for this trip</span>
+          </label>
         </Modal>
       )}
 
