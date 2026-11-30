@@ -113,7 +113,10 @@ exports.revokeShare = async (req, res) => {
 
 // Public: no auth. Exposes trip content and owner first name only.
 exports.getShared = async (req, res) => {
-  const trip = await Trip.findOne({ shareToken: String(req.params.token), isShared: true });
+  const trip = await Trip.findOne(
+    { shareToken: String(req.params.token), isShared: true },
+    '-bannedUsers'
+  );
   if (!trip) return notFound(res);
 
   const owner = await User.findById(trip.owner, 'name');

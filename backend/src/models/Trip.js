@@ -20,6 +20,16 @@ const tripSchema = new Schema(
     // Unset (not null) when sharing is off so the sparse unique index skips it.
     shareToken: { type: String, unique: true, sparse: true },
     isShared: { type: Boolean, default: false },
+    bannedUsers: {
+      type: [
+        {
+          userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+          name: { type: String, trim: true, maxlength: 80 },
+          bannedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
   },
   { timestamps: true }
 );

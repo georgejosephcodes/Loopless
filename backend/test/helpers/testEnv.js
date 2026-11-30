@@ -49,6 +49,13 @@ async function start() {
     next();
   };
   clerkExpress.getAuth = (req) => ({ userId: req._testClerkUserId || null });
+  clerkExpress.verifyToken = async (token) => {
+    if (typeof token === 'string' && token.startsWith(TEST_TOKEN_PREFIX)) {
+      const sub = token.slice(TEST_TOKEN_PREFIX.length);
+      if (sub) return { sub };
+    }
+    throw new Error('Invalid test token');
+  };
   clerkExpress.clerkClient.users.getUser = async (id) => (
     id === 'user_autosync'
       ? {

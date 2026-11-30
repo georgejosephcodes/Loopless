@@ -56,4 +56,6 @@ async function requireAuth(req, res, next) {
   });
 }
 
+requireAuth.syncUserFromClerk = syncUserFromClerk;
+
 module.exports = requireAuth;
