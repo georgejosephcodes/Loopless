@@ -16,15 +16,19 @@ exports.handleClerkWebhook = async (req, res) => {
     return res.status(400).json({ error: 'Missing svix headers.' });
   }
 
-  // Verify the webhook signature using the raw body
+  // Verify the webhook signature using the raw body (svix v2 verify() throws on mismatch and returns void)
   let event;
   try {
     const wh = new Webhook(CLERK_WEBHOOK_SECRET);
-    event = wh.verify(req.rawBody, {
+    const payload = Buffer.isBuffer(req.rawBody)
+      ? req.rawBody.toString('utf8')
+      : String(req.rawBody ?? '');
+    wh.verify(payload, {
       'svix-id': svixId,
       'svix-timestamp': svixTimestamp,
       'svix-signature': svixSignature,
     });
+    event = JSON.parse(payload);
   } catch (err) {
     console.error('Clerk webhook verification failed:', err.message);
     return res.status(400).json({ error: 'Invalid webhook signature.' });

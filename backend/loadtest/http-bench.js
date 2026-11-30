@@ -71,10 +71,10 @@ async function main() {
   // to the ephemeral instances -- requiring earlier locks in the real
   // Upstash/Atlas values from backend/.env instead (see testEnv.js's own
   // comment on this exact trap).
-  const User = require('../src/models/User');
-  const tokenService = require('../src/services/token.service');
-  const user = await User.create({ name: 'Bench User', email: 'bench@loopless.test', passwordHash: 'x' });
-  const token = tokenService.signAccessToken(user._id);
+  const { token } = await testEnv.createClerkUser('bench', {
+    name: 'Bench User',
+    email: 'bench@loopless.test',
+  });
   const authHeaders = { Authorization: `Bearer ${token}` };
 
   // 1. Baseline: GET /api/health

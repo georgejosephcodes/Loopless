@@ -1,4 +1,22 @@
 services:
+  mongo:
+    image: mongo:7
+    container_name: loopless_mongo
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongo_data:/data/db
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: loopless_redis
+    ports:
+      - "6381:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
   backend:
     build:
       context: ./backend
@@ -7,8 +25,15 @@ services:
       - "5000:5000"
     env_file:
       - ./backend/.env
+    # Override host localhost URLs for Docker networking; remove when switching to cloud URIs
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/loopless
+      REDIS_URL: redis://redis:6379
     volumes:
       - ./backend/src:/app/src
+    depends_on:
+      - mongo
+      - redis
     restart: unless-stopped
 
   frontend:
@@ -27,3 +52,7 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
+volumes:
+  mongo_data:
+  redis_data:

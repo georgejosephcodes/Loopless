@@ -25,10 +25,8 @@ function makeLocations(n) {
 const validSnapshot = (n = 3) => ({ locations: makeLocations(n), totalDistanceKm: 12.5, mode: 'roundtrip' });
 
 async function registerUser(suffix) {
-  const res = await request(app)
-    .post('/api/auth/register')
-    .send({ name: 'Test User', email: `user-${suffix}@example.com`, password: 'password123' });
-  return res.body.accessToken;
+  const { token } = await testEnv.createClerkUser(suffix);
+  return token;
 }
 
 test('creating a trip requires auth', async () => {

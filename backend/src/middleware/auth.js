@@ -1,14 +1,35 @@
-const { clerkMiddleware, getAuth } = require('@clerk/express');
+const { clerkMiddleware, getAuth, clerkClient } = require('@clerk/express');
 
 /**
  * Drop-in replacement for the old custom JWT requireAuth middleware.
  * Attaches req.userId (MongoDB User._id string) after verifying the Clerk session token.
+ * Falls back to syncing the user from Clerk API if the webhook has not arrived yet.
  */
 
 const User = require('../models/User');
 
 // Clerk session verification middleware — validates the Bearer token from frontend.
 const clerkAuth = clerkMiddleware();
+
+async function syncUserFromClerk(clerkUserId) {
+  const clerkUser = await clerkClient.users.getUser(clerkUserId);
+  if (!clerkUser) return null;
+
+  const primary =
+    clerkUser.emailAddresses?.find((e) => e.id === clerkUser.primaryEmailAddressId) ||
+    clerkUser.emailAddresses?.[0];
+  const email = primary?.emailAddress || `${clerkUserId}@clerk.local`;
+  const name =
+    `${clerkUser.firstName ?? ''} ${clerkUser.lastName ?? ''}`.trim() ||
+    clerkUser.username ||
+    email.split('@')[0];
+
+  return User.findOneAndUpdate(
+    { clerkUserId },
+    { clerkUserId, email, name },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+  );
+}
 
 async function requireAuth(req, res, next) {
   // Run Clerk's own middleware first to populate req.auth
@@ -19,8 +40,10 @@ async function requireAuth(req, res, next) {
     if (!clerkUserId) return res.status(401).json({ error: 'Authentication required.' });
 
     try {
-      // Look up the MongoDB user by their Clerk ID
-      const user = await User.findOne({ clerkUserId });
+      let user = await User.findOne({ clerkUserId });
+      if (!user) {
+        user = await syncUserFromClerk(clerkUserId);
+      }
       if (!user) return res.status(401).json({ error: 'User not found. Please sign in again.' });
 
       // Attach MongoDB _id (same field name as before so all controllers work unchanged)

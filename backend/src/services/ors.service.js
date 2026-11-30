@@ -76,7 +76,7 @@ async function getORSMatrices(locations) {
     const orsLocations = locations.map(loc => [loc.lng, loc.lat]);
 
     const res = await axios.post(
-      'https://api.openrouteservice.org/v2/matrix/driving-car',
+      'https://api.heigit.org/openrouteservice/v2/matrix/driving-car',
       {
         locations: orsLocations,
         metrics: ['distance', 'duration'],
@@ -137,7 +137,7 @@ async function getORSRouteGeometry(orderedLocations) {
     const coordinates = orderedLocations.map(loc => [loc.lng, loc.lat]);
 
     const res = await axios.post(
-      'https://api.openrouteservice.org/v2/directions/driving-car/geojson',
+      'https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson',
       {
         coordinates,
         geometry_simplify: true

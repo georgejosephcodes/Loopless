@@ -2,6 +2,9 @@ const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const { RedisMemoryServer } = require('redis-memory-server');
 
+const TEST_CLERK_WEBHOOK_SECRET = 'whsec_dGVzdC13ZWJob29rLXNlY3JldC0xMjM0NTY=';
+const TEST_TOKEN_PREFIX = 'clerk-test:';
+
 let mongod;
 let redisServer;
 
@@ -19,7 +22,7 @@ function setOrsMock(overrides) {
 
 // config/env.js reads process.env once, at first require -- these must be
 // set before anything under src/ is required, or the app will try to talk
-// to the real Mongo/Redis/JWT config from backend/.env instead of the
+// to the real Mongo/Redis/Clerk config from backend/.env instead of the
 // disposable in-memory instances started here.
 async function start() {
   mongod = await MongoMemoryServer.create();
@@ -27,20 +30,40 @@ async function start() {
 
   process.env.MONGODB_URI = mongod.getUri();
   process.env.REDIS_URL = `redis://${await redisServer.getHost()}:${await redisServer.getPort()}`;
-  process.env.JWT_ACCESS_SECRET = 'test-access-secret';
-  process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
+  process.env.CLERK_SECRET_KEY = 'sk_test_mock_secret';
+  process.env.CLERK_WEBHOOK_SECRET = TEST_CLERK_WEBHOOK_SECRET;
   process.env.GEMINI_API_KEY = 'test-gemini-key';
   process.env.SEED_DEMO_USER = 'false';
   process.env.NODE_ENV = 'test';
 
   await mongoose.connect(process.env.MONGODB_URI);
 
+  // Patch @clerk/express before app.js / middleware/auth.js destructure it so
+  // tests can pass "Bearer clerk-test:<clerkUserId>" without hitting Clerk APIs.
+  const clerkExpress = require('@clerk/express');
+  clerkExpress.clerkMiddleware = () => (req, _res, next) => {
+    const header = req.headers.authorization || '';
+    req._testClerkUserId = header.startsWith(`Bearer ${TEST_TOKEN_PREFIX}`)
+      ? header.slice(`Bearer ${TEST_TOKEN_PREFIX}`.length)
+      : null;
+    next();
+  };
+  clerkExpress.getAuth = (req) => ({ userId: req._testClerkUserId || null });
+  clerkExpress.clerkClient.users.getUser = async (id) => (
+    id === 'user_autosync'
+      ? {
+          id: 'user_autosync',
+          firstName: 'Auto',
+          lastName: 'Synced',
+          primaryEmailAddressId: 'em_1',
+          emailAddresses: [{ id: 'em_1', emailAddress: 'autosync@example.com' }],
+        }
+      : null
+  );
+
   // optimize.controller.js destructures ors.service's exports at require
   // time -- patching them AFTER app.js is required would be too late, since
   // the controller would already hold the original function references.
-  // Installing a stable wrapper now, before app.js exists, means the
-  // controller permanently captures THIS wrapper, which forwards to
-  // whatever orsImpl each test sets later via setOrsMock().
   const orsService = require('../../src/services/ors.service');
   orsService.getORSMatrices = (...args) => orsImpl.getORSMatrices(...args);
   orsService.getORSRouteGeometry = (...args) => orsImpl.getORSRouteGeometry(...args);
@@ -52,6 +75,24 @@ async function start() {
   }
 
   return { app, redisClient };
+}
+
+/**
+ * Creates a MongoDB user with a Clerk ID and returns a matching test bearer token.
+ */
+async function createClerkUser(suffix, { name = 'Test User', email } = {}) {
+  const User = require('../../src/models/User');
+  const clerkUserId = `user_test_${suffix}`;
+  const user = await User.create({
+    clerkUserId,
+    name,
+    email: email || `user-${suffix}@example.com`,
+  });
+  return {
+    user,
+    clerkUserId,
+    token: `${TEST_TOKEN_PREFIX}${clerkUserId}`,
+  };
 }
 
 async function reset(redisClient) {
@@ -68,4 +109,12 @@ async function stop(redisClient) {
   await redisServer.stop();
 }
 
-module.exports = { start, reset, stop, setOrsMock };
+module.exports = {
+  start,
+  reset,
+  stop,
+  setOrsMock,
+  createClerkUser,
+  TEST_CLERK_WEBHOOK_SECRET,
+  TEST_TOKEN_PREFIX,
+};
