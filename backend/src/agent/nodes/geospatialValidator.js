@@ -17,8 +17,10 @@ async function geospatialValidator(state) {
 
   const radiusKm = Number(intent.radiusKm) || 20;
 
-  // Geocode the anchor for radius checks
-  const anchor = await geocodePlace(intent.referenceLocation || intent.city);
+  // Use browser GPS directly when prompt requested "near me", otherwise geocode the anchor
+  const anchor = intent.useUserLocation && state.userLocation
+    ? { lat: Number(state.userLocation.lat), lng: Number(state.userLocation.lng) }
+    : await geocodePlace(intent.referenceLocation || intent.city);
   if (!anchor) {
     throw new Error(`Geospatial validator: could not geocode anchor "${intent.referenceLocation || intent.city}"`);
   }

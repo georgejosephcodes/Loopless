@@ -15,15 +15,20 @@ const SOLVER_PATH = path.resolve(__dirname, '../../solver/tsp');
 
 /**
  * Runs the C++ Held-Karp bitmask DP solver with the given NxN distance matrix.
- * Returns an array of ordered stop indices, or null on failure.
+ * Returns { indices, totalDistanceMetres } or null on failure.
  */
 function runTSPSolver(distanceMatrix) {
   const n = distanceMatrix.length;
-  if (n <= 1) return distanceMatrix.map((_, i) => i);
-  if (n === 2) return [0, 1];
+  if (n <= 1) return { indices: distanceMatrix.map((_, i) => i), totalDistanceMetres: 0 };
+  if (n === 2) {
+    const d01 = Number(distanceMatrix[0]?.[1] ?? 0);
+    const d10 = Number(distanceMatrix[1]?.[0] ?? 0);
+    return { indices: [0, 1], totalDistanceMetres: d01 + d10 };
+  }
+  if (n > 16) return null;
 
-  // Input format expected by tsp binary: first line = n, then n lines of n space-separated integers
-  const rows = [String(n)];
+  // Input format expected by tsp binary: "n startNode mode endNode", then n rows of n integers
+  const rows = [`${n} 0 0 -1`];
   for (const row of distanceMatrix) {
     rows.push(row.map(v => Math.round(v ?? 999999999)).join(' '));
   }
@@ -40,29 +45,41 @@ function runTSPSolver(distanceMatrix) {
     return null;
   }
 
-  // Output: space-separated 0-based indices in optimal order
-  const indices = result.stdout.trim().split(/\s+/).map(Number);
-  if (indices.some(isNaN)) return null;
-  return indices;
+  // Output format: line 0 = total distance, line 1 = space-separated 0-based indices
+  const lines = result.stdout.trim().split('\n');
+  if (lines.length < 2) return null;
+  const totalDistanceMetres = Number(lines[0].trim());
+  const indices = lines[1].trim().split(/\s+/).map(Number);
+  if (indices.length !== n || indices.some(isNaN) || !Number.isFinite(totalDistanceMetres)) return null;
+  return { indices, totalDistanceMetres };
+}
+
+function sumRoundTripDistance(distanceMatrix, indices) {
+  let total = 0;
+  for (let i = 0; i < indices.length; i++) {
+    const from = indices[i];
+    const to = indices[(i + 1) % indices.length];
+    total += Number(distanceMatrix?.[from]?.[to] ?? 0);
+  }
+  return total;
 }
 
 async function tspSolver(state) {
   const { distanceMatrix, validStops } = state;
 
   if (!distanceMatrix || !distanceMatrix.length) {
-    // No matrix — just return natural order
-    return { orderedIndices: validStops.map((_, i) => i) };
+    return { orderedIndices: validStops.map((_, i) => i), totalDistanceMetres: 0 };
   }
 
-  const orderedIndices = runTSPSolver(distanceMatrix);
+  const solved = runTSPSolver(distanceMatrix);
 
-  if (!orderedIndices) {
-    // Fallback: natural order if solver fails
+  if (!solved) {
     console.warn('TSP solver failed, using natural order');
-    return { orderedIndices: validStops.map((_, i) => i) };
+    const natural = validStops.map((_, i) => i);
+    return { orderedIndices: natural, totalDistanceMetres: sumRoundTripDistance(distanceMatrix, natural) };
   }
 
-  return { orderedIndices };
+  return { orderedIndices: solved.indices, totalDistanceMetres: solved.totalDistanceMetres };
 }
 
 module.exports = { tspSolver };

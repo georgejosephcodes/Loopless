@@ -4,11 +4,11 @@ const baseURL = import.meta.env.VITE_API_URL || '';
  * Streams LangGraph agent progress from POST /api/ai-plan (SSE).
  * Also handles plain JSON fallback responses gracefully.
  */
-export async function streamAIPlan(prompt, { onStep, signal } = {}) {
+export async function streamAIPlan(prompt, { onStep, signal, userLocation } = {}) {
   const res = await fetch(`${baseURL}/api/ai-plan`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify({ prompt, userLocation: userLocation ?? null }),
     signal,
   });
 
@@ -20,6 +20,9 @@ export async function streamAIPlan(prompt, { onStep, signal } = {}) {
     } catch {
       // Ignore parse error.
     }
+    // Surface friendly messages for common HTTP errors
+    if (res.status === 429) errMsg = 'AI quota exceeded. Please try again in a few minutes.';
+    else if (res.status === 503) errMsg = 'AI service temporarily unavailable. Try again shortly.';
     throw new Error(errMsg);
   }
 
@@ -60,7 +63,17 @@ export async function streamAIPlan(prompt, { onStep, signal } = {}) {
       }
 
       if (evt.status === 'error' || evt.step === 0) {
-        throw new Error(evt.label || 'Could not find stops for this trip.');
+        // Sanitize raw API error messages — only expose safe user-facing strings
+        const rawLabel = evt.label || '';
+        let friendlyMsg = 'Could not find stops for this trip.';
+        if (rawLabel && !rawLabel.includes('googleapis.com') && !rawLabel.includes('http') && rawLabel.length < 200) {
+          friendlyMsg = rawLabel;
+        } else if (rawLabel.includes('429') || rawLabel.toLowerCase().includes('quota')) {
+          friendlyMsg = 'AI quota exceeded. Please try again in a few minutes.';
+        } else if (rawLabel.includes('503') || rawLabel.toLowerCase().includes('unavailable')) {
+          friendlyMsg = 'AI service temporarily unavailable. Try again shortly.';
+        }
+        throw new Error(friendlyMsg);
       }
 
       if (evt.step === 99 && evt.status === 'done') {

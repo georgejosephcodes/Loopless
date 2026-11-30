@@ -221,6 +221,7 @@ const Planner = ({ bucketList, setBucketList }) => {
     try {
       const result = await streamAIPlan(nlPrompt.trim(), {
         signal: controller.signal,
+        userLocation: userLocation ?? null,
         onStep: (evt) => {
           setNlSteps((prev) => ({
             ...prev,
@@ -231,6 +232,7 @@ const Planner = ({ bucketList, setBucketList }) => {
 
       const places = result?.places || [];
       if (!places.length) {
+        setNlSteps({});
         setNlError('No verified stops were found. Try naming a city or widening the radius.');
         return;
       }
@@ -239,6 +241,7 @@ const Planner = ({ bucketList, setBucketList }) => {
     } catch (err) {
       if (err.name === 'AbortError') return;
       console.error('Natural language plan failed:', err);
+      setNlSteps({});
       setNlError(err.message || 'Could not generate stops. Try again.');
     } finally {
       setNlLoading(false);
@@ -285,15 +288,41 @@ const Planner = ({ bucketList, setBucketList }) => {
     setNlSteps({});
   };
 
+  const canDirectViewNL =
+    bucketList.length === 0 &&
+    routeMode === 'roundtrip' &&
+    nlPreview?.distance != null &&
+    Array.isArray(nlPreview?.distanceMatrix) &&
+    nlPreview.distanceMatrix.length > 0;
+
   const handleApplyAndOptimize = async () => {
     if (!nlPreview?.places?.length) return;
     const added = mergePreviewPlaces(nlPreview.places);
     const nextList = [...bucketList, ...added];
+    const useAgentRoute = canDirectViewNL && added.length >= 2;
+    const previewSnapshot = nlPreview;
+
     setBucketList(nextList);
     setShowNLModal(false);
     setNlPrompt('');
     setNlPreview(null);
     setNlSteps({});
+
+    if (useAgentRoute) {
+      navigate('/result', {
+        state: {
+          locations: added,
+          distance: previewSnapshot.distance,
+          mode: 'roundtrip',
+          matrix: previewSnapshot.distanceMatrix,
+          durationMatrix: previewSnapshot.durationMatrix || [],
+          estimatedMatrix: previewSnapshot.estimatedMatrix || null,
+          routeGeometry: previewSnapshot.routeGeometry || [],
+        },
+      });
+      return;
+    }
+
     if (nextList.length >= 2) {
       await optimizeStops(nextList);
     }
@@ -426,11 +455,16 @@ const Planner = ({ bucketList, setBucketList }) => {
       {showNLModal && (
         <NaturalPlanModal
           prompt={nlPrompt}
-          setPrompt={setNlPrompt}
+          setPrompt={(next) => {
+            setNlPrompt(next);
+            if (nlError) setNlError('');
+            if (!nlLoading && Object.keys(nlSteps).length > 0) setNlSteps({});
+          }}
           loading={nlLoading}
           error={nlError}
           stepsState={nlSteps}
           previewResult={nlPreview}
+          canDirectView={canDirectViewNL}
           onGenerate={handleGenerateNLPlan}
           onApplyStops={handleApplyNLStops}
           onApplyAndOptimize={handleApplyAndOptimize}
@@ -441,6 +475,9 @@ const Planner = ({ bucketList, setBucketList }) => {
           }}
           onClose={() => {
             nlAbortRef.current?.abort();
+            setNlLoading(false);
+            setNlSteps({});
+            setNlError('');
             setShowNLModal(false);
           }}
           onBack={() => {

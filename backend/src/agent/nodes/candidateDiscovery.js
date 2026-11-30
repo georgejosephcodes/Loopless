@@ -7,11 +7,8 @@
  * names and explicitly asks for replacements.
  */
 
-const { GoogleGenerativeAI } = require('@google/generative-ai');
-const { GEMINI_API_KEY } = require('../../config/env');
-
-const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+const llm = require('../../config/llm');
+const { extractLlmText } = require('../../utils/llm');
 
 async function candidateDiscovery(state) {
   const { intent, maxStops, rejectedNames, validStops } = state;
@@ -50,8 +47,8 @@ Return ONLY a valid JSON array of place name strings:
 No markdown. No explanation.
 `;
 
-  const result = await model.generateContent(prompt);
-  const rawText = result.response.text().replace(/```json/g, '').replace(/```/g, '').trim();
+  const result = await llm.invoke(prompt);
+  const rawText = extractLlmText(result);
 
   let candidates;
   try {

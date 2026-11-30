@@ -19,6 +19,7 @@ const { geospatialValidator } = require('./nodes/geospatialValidator');
 const { roadMatrixBuilder }   = require('./nodes/roadMatrixBuilder');
 const { tspSolver }           = require('./nodes/tspSolver');
 const { itineraryNarrator }   = require('./nodes/itineraryNarrator');
+const { getORSRouteGeometry } = require('../services/ors.service');
 
 const MAX_RETRIES = 3;
 
@@ -28,8 +29,8 @@ const MAX_RETRIES = 3;
  * @param {string} userPrompt - The user's natural language trip description
  * @param {import('express').Response} res - Express response (SSE stream)
  */
-async function runPlanGraph(userPrompt, res) {
-  let state = createInitialState(userPrompt);
+async function runPlanGraph(userPrompt, res, userLocation = null) {
+  let state = createInitialState(userPrompt, userLocation);
 
   try {
     // ── Node 1: Intent Parser ──────────────────────────────────────────────
@@ -93,20 +94,30 @@ async function runPlanGraph(userPrompt, res) {
     state = { ...state, ...tspUpdate };
     sendStep(res, 5, 'done', 'Optimal route computed');
 
-    // ── Node 6: Itinerary Narrator ─────────────────────────────────────────
+    // ── Node 6: Itinerary Narrator + Road Polyline Geometry ────────────────
     sendStep(res, 6, 'active', 'Generating itinerary descriptions...');
-    const narratorUpdate = await itineraryNarrator(state);
+    const orderedStopsForGeometry = state.orderedIndices.map((idx) => state.validStops[idx]).filter(Boolean);
+    const closedLoop = orderedStopsForGeometry.length >= 2
+      ? [...orderedStopsForGeometry, orderedStopsForGeometry[0]]
+      : orderedStopsForGeometry;
+
+    const [narratorUpdate, routeGeometry] = await Promise.all([
+      itineraryNarrator(state),
+      closedLoop.length >= 2 ? getORSRouteGeometry(closedLoop) : Promise.resolve([]),
+    ]);
     state = { ...state, ...narratorUpdate };
     sendStep(res, 6, 'done', 'Itinerary ready');
 
     // ── DONE: Send final result ────────────────────────────────────────────
     sendDone(res, {
-      places: state.itinerary,          // ordered stops with lat/lng/description
+      places: state.itinerary,          // ordered stops with lat/lng/originalIdx/description
       validStops: state.validStops,     // raw validated stops (for optimize re-run)
       distanceMatrix: state.distanceMatrix,
       durationMatrix: state.durationMatrix,
       estimatedMatrix: state.estimatedMatrix,
       orderedIndices: state.orderedIndices,
+      distance: ((state.totalDistanceMetres || 0) / 1000).toFixed(2),
+      routeGeometry: Array.isArray(routeGeometry) ? routeGeometry : [],
       intent: state.intent,
     });
 
@@ -117,4 +128,3 @@ async function runPlanGraph(userPrompt, res) {
 }
 
 module.exports = { runPlanGraph };
-

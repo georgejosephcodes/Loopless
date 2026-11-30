@@ -6,22 +6,24 @@
  * Uses Gemini to extract structured constraints from the user's NL description.
  */
 
-const { GoogleGenerativeAI } = require('@google/generative-ai');
-const { GEMINI_API_KEY } = require('../../config/env');
-
-const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+const llm = require('../../config/llm');
+const { extractLlmText } = require('../../utils/llm');
 
 async function intentParser(state) {
+  const locationHint = state.userLocation
+    ? `\nThe user's current GPS location is: lat=${state.userLocation.lat.toFixed(5)}, lng=${state.userLocation.lng.toFixed(5)}. If the prompt says "near me", "around me", "my location", "current location", or similar, set "useUserLocation": true, infer the nearest city/town name for "city", and use that city for "referenceLocation".`
+    : '';
+
   const prompt = `
 You are a travel intent extraction engine. Parse the user's travel description into a structured JSON object.
 
-User description: "${state.userPrompt}"
+User description: "${state.userPrompt}"${locationHint}
 
 Extract:
 - city: main destination city/region
-- referenceLocation: specific landmark or neighborhood as the anchor point (use city if not specified)
-- radiusKm: search radius in km (number, default 20 if not specified)
+- referenceLocation: specific landmark or main hub city as the anchor point (if the destination is a state/region like Goa or Kerala without a specific town, pick its main central hub e.g. "Panaji, Goa" or "Kochi, Kerala")
+- radiusKm: search radius in km (number: preserve exact number if specified; otherwise default to 20 for a single city/neighborhood, or 60-80 for a state/region/island or multi-day trip like "3-day")
+- useUserLocation: boolean (true ONLY if the prompt refers to the user's current/nearby location and GPS coordinates were provided; otherwise false)
 - categories: array of interest types from: ["Cafes", "Historical", "Nature", "Shopping", "Religious", "Art", "Food", "Hidden Gems", "Adventure", "Nightlife", "Mixed"]
 - pace: "quick" | "normal" | "leisurely" (default "normal")
 - maxStops: number of stops requested (default 5, max 10)
@@ -32,8 +34,8 @@ If the prompt is meaningless or no destination can be determined, return { "erro
 Return ONLY valid JSON, no markdown, no explanation.
 `;
 
-  const result = await model.generateContent(prompt);
-  const rawText = result.response.text().replace(/```json/g, '').replace(/```/g, '').trim();
+  const result = await llm.invoke(prompt);
+  const rawText = extractLlmText(result);
 
   let intent;
   try {

@@ -104,6 +104,7 @@ export const NaturalPlanModal = ({
   error,
   stepsState,
   previewResult,
+  canDirectView = false,
   onGenerate,
   onApplyStops,
   onApplyAndOptimize,
@@ -119,7 +120,6 @@ export const NaturalPlanModal = ({
       title="Describe your trip"
       description="Our multi-step planner extracts your destination, validates real GPS coordinates, and computes the optimal order."
       onClose={onClose}
-      busy={loading}
       size="lg"
       actions={
         hasPreview ? (
@@ -132,7 +132,7 @@ export const NaturalPlanModal = ({
             </button>
             <button type="button" className="btn btn-accent" onClick={onApplyAndOptimize}>
               <Route size={15} strokeWidth={1.75} />
-              Add &amp; optimize route
+              {canDirectView ? 'View route' : 'Add & optimize route'}
             </button>
           </>
         ) : (
@@ -190,7 +190,7 @@ export const NaturalPlanModal = ({
         </>
       )}
 
-      {(loading || hasSteps) && (
+      {(loading || (hasSteps && !error)) && (
         <div className="agent-feed" role="status" aria-live="polite">
           <div className="agent-feed-head">
             <span>Agent pipeline</span>

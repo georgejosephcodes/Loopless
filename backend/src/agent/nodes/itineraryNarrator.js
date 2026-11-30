@@ -8,11 +8,8 @@
  * then asks Gemini to add a one-line reason/description for each stop.
  */
 
-const { GoogleGenerativeAI } = require('@google/generative-ai');
-const { GEMINI_API_KEY } = require('../../config/env');
-
-const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+const llm = require('../../config/llm');
+const { extractLlmText } = require('../../utils/llm');
 
 async function itineraryNarrator(state) {
   const { validStops, orderedIndices, durationMatrix, distanceMatrix, intent } = state;
@@ -33,6 +30,7 @@ async function itineraryNarrator(state) {
       name: stop.name,
       lat: stop.lat,
       lng: stop.lng,
+      originalIdx: idx,
       position,
       travelFromPrev,
     };
@@ -55,8 +53,8 @@ Keep each description under 20 words. No markdown. No numbering in the strings.
 
   let descriptions = orderedStops.map(() => '');
   try {
-    const result = await model.generateContent(prompt);
-    const rawText = result.response.text().replace(/```json/g, '').replace(/```/g, '').trim();
+    const result = await llm.invoke(prompt);
+    const rawText = extractLlmText(result);
     const parsed = JSON.parse(rawText);
     if (Array.isArray(parsed)) {
       descriptions = parsed;

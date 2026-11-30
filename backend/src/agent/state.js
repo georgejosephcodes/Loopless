@@ -6,6 +6,7 @@
 /**
  * @typedef {Object} TripPlanState
  * @property {string}   userPrompt          - Raw NL input from the user
+ * @property {{lat: number, lng: number}|null} userLocation - Browser GPS coords if available
  * @property {Object}   intent              - Parsed intent: { city, referenceLocation, radiusKm, categories, pace }
  * @property {Array}    candidates          - POI names suggested by Gemini (strings)
  * @property {Array}    validStops          - Geocoded + radius-filtered stops [{ name, lat, lng, reason }]
@@ -22,9 +23,10 @@
  */
 
 /** @returns {TripPlanState} */
-function createInitialState(userPrompt) {
+function createInitialState(userPrompt, userLocation = null) {
   return {
     userPrompt,
+    userLocation,
     intent: null,
     candidates: [],
     validStops: [],
