@@ -133,8 +133,10 @@ async function startSocketServer(app, redisClient) {
     port,
     url: `http://127.0.0.1:${port}`,
     close: async () => {
-      if (io.closeAdapterClients) await io.closeAdapterClients();
+      io._closing = true;
       await new Promise((resolve) => io.close(() => resolve()));
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      if (io.closeAdapterClients) await io.closeAdapterClients();
       if (server.listening) {
         await new Promise((resolve) => server.close(() => resolve()));
       }

@@ -3,6 +3,7 @@ const { createAdapter } = require('@socket.io/redis-adapter');
 const { CLIENT_ORIGINS, IS_PROD } = require('../config/env');
 const defaultRedisClient = require('../config/redis');
 const wsAuth = require('./wsAuth');
+const { registerChatHandlers } = require('./chatHandler');
 
 const LOCAL_DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
 
@@ -24,6 +25,7 @@ async function initSocket(httpServer, { app, redisClient = defaultRedisClient, u
       await Promise.all([pubClient.connect(), subClient.connect()]);
       io.adapter(createAdapter(pubClient, subClient));
       io.closeAdapterClients = async () => {
+        io._closing = true;
         await Promise.allSettled([
           pubClient.isOpen ? pubClient.quit() : Promise.resolve(),
           subClient.isOpen ? subClient.quit() : Promise.resolve(),
@@ -35,6 +37,7 @@ async function initSocket(httpServer, { app, redisClient = defaultRedisClient, u
   }
 
   io.use(wsAuth);
+  io.on('connection', (socket) => registerChatHandlers(io, socket));
 
   if (app) {
     app.set('io', io);
