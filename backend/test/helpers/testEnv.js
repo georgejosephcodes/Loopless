@@ -1,3 +1,4 @@
+const http = require('http');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const { RedisMemoryServer } = require('redis-memory-server');
@@ -49,13 +50,6 @@ async function start() {
     next();
   };
   clerkExpress.getAuth = (req) => ({ userId: req._testClerkUserId || null });
-  clerkExpress.verifyToken = async (token) => {
-    if (typeof token === 'string' && token.startsWith(TEST_TOKEN_PREFIX)) {
-      const sub = token.slice(TEST_TOKEN_PREFIX.length);
-      if (sub) return { sub };
-    }
-    throw new Error('Invalid test token');
-  };
   clerkExpress.clerkClient.users.getUser = async (id) => (
     id === 'user_autosync'
       ? {
@@ -67,6 +61,17 @@ async function start() {
         }
       : null
   );
+
+  // Patch verifySessionToken on middleware/auth because @clerk/express re-exports
+  // verifyToken via a non-configurable getter that ignores direct assignment.
+  const requireAuth = require('../../src/middleware/auth');
+  requireAuth.verifySessionToken = async (token) => {
+    if (typeof token === 'string' && token.startsWith(TEST_TOKEN_PREFIX)) {
+      const sub = token.slice(TEST_TOKEN_PREFIX.length);
+      if (sub) return { sub };
+    }
+    throw new Error('Invalid test token');
+  };
 
   // optimize.controller.js destructures ors.service's exports at require
   // time -- patching them AFTER app.js is required would be too late, since
@@ -116,8 +121,30 @@ async function stop(redisClient) {
   await redisServer.stop();
 }
 
+async function startSocketServer(app, redisClient) {
+  const { initSocket } = require('../../src/socket');
+  const server = http.createServer(app);
+  const io = await initSocket(server, { app, redisClient });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  return {
+    server,
+    io,
+    port,
+    url: `http://127.0.0.1:${port}`,
+    close: async () => {
+      if (io.closeAdapterClients) await io.closeAdapterClients();
+      await new Promise((resolve) => io.close(() => resolve()));
+      if (server.listening) {
+        await new Promise((resolve) => server.close(() => resolve()));
+      }
+    },
+  };
+}
+
 module.exports = {
   start,
+  startSocketServer,
   reset,
   stop,
   setOrsMock,

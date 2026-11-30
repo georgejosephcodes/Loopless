@@ -1,4 +1,4 @@
-const { clerkMiddleware, getAuth, clerkClient } = require('@clerk/express');
+const { clerkMiddleware, getAuth, clerkClient, verifyToken } = require('@clerk/express');
 
 /**
  * Drop-in replacement for the old custom JWT requireAuth middleware.
@@ -7,9 +7,14 @@ const { clerkMiddleware, getAuth, clerkClient } = require('@clerk/express');
  */
 
 const User = require('../models/User');
+const { CLERK_SECRET_KEY } = require('../config/env');
 
 // Clerk session verification middleware — validates the Bearer token from frontend.
 const clerkAuth = clerkMiddleware();
+
+async function verifySessionToken(token) {
+  return verifyToken(token, { secretKey: CLERK_SECRET_KEY });
+}
 
 async function syncUserFromClerk(clerkUserId) {
   const clerkUser = await clerkClient.users.getUser(clerkUserId);
@@ -57,5 +62,6 @@ async function requireAuth(req, res, next) {
 }
 
 requireAuth.syncUserFromClerk = syncUserFromClerk;
+requireAuth.verifySessionToken = verifySessionToken;
 
 module.exports = requireAuth;

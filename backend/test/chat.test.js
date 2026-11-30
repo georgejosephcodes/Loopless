@@ -1,13 +1,16 @@
 const { test, before, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
+const { io: ioClient } = require('socket.io-client');
 const testEnv = require('./helpers/testEnv');
 
 let app;
 let redisClient;
+let socketCtx;
 
 before(async () => {
   ({ app, redisClient } = await testEnv.start());
+  socketCtx = await testEnv.startSocketServer(app, redisClient);
 });
 
 beforeEach(async () => {
@@ -15,8 +18,17 @@ beforeEach(async () => {
 });
 
 after(async () => {
+  if (socketCtx) await socketCtx.close();
   await testEnv.stop(redisClient);
 });
+
+function connectSocket(token) {
+  return ioClient(socketCtx.url, {
+    auth: token ? { token } : {},
+    reconnection: false,
+    transports: ['websocket'],
+  });
+}
 
 test('ChatMessage validates text length and Trip hides bannedUsers from getShared', async () => {
   const ChatMessage = require('../src/models/ChatMessage');
@@ -62,5 +74,30 @@ test('ChatMessage validates text length and Trip hides bannedUsers from getShare
   const sharedRes = await request(app).get('/api/shared/tok_model_test');
   assert.equal(sharedRes.status, 200);
   assert.equal(sharedRes.body.bannedUsers, undefined);
+});
+
+test('Socket.io rejects unauthenticated connections (no guests)', async () => {
+  const client = connectSocket(null);
+  const err = await new Promise((resolve) => client.once('connect_error', resolve));
+  assert.equal(err.message, 'AUTH_REQUIRED');
+  client.close();
+});
+
+test('Socket.io rejects invalid Clerk tokens', async () => {
+  const client = connectSocket('bad-token');
+  const err = await new Promise((resolve) => client.once('connect_error', resolve));
+  assert.equal(err.message, 'AUTH_INVALID');
+  client.close();
+});
+
+test('Socket.io accepts valid Clerk tokens and sets io on app', async () => {
+  const { token } = await testEnv.createClerkUser('ws-valid', { name: 'Valid User' });
+  const client = connectSocket(token);
+  await new Promise((resolve, reject) => {
+    client.once('connect', resolve);
+    client.once('connect_error', reject);
+  });
+  assert.ok(app.get('io'));
+  client.close();
 });
 
