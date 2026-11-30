@@ -9,32 +9,34 @@
  */
 
 const llm = require('../../config/llm');
-const { extractLlmText } = require('../../utils/llm');
+const { extractLlmText, parseLlmJson, invokeLlm } = require('../../utils/llm');
 
 async function itineraryNarrator(state) {
   const { validStops, orderedIndices, durationMatrix, distanceMatrix, intent } = state;
 
   // Build ordered stop list
-  const orderedStops = orderedIndices.map((idx, position) => {
-    const stop = validStops[idx];
-    const prevIdx = position > 0 ? orderedIndices[position - 1] : null;
+  const orderedStops = orderedIndices
+    .map((idx) => ({ idx, stop: validStops[idx] }))
+    .filter((entry) => Boolean(entry.stop))
+    .map(({ idx, stop }, position, arr) => {
+      const prevIdx = position > 0 ? arr[position - 1].idx : null;
 
-    const travelFromPrev = prevIdx !== null && durationMatrix?.[prevIdx]?.[idx] != null
-      ? {
-          durationSecs: durationMatrix[prevIdx][idx],
-          distanceMetres: distanceMatrix?.[prevIdx]?.[idx] ?? 0,
-        }
-      : null;
+      const travelFromPrev = prevIdx !== null && durationMatrix?.[prevIdx]?.[idx] != null
+        ? {
+            durationSecs: durationMatrix[prevIdx][idx],
+            distanceMetres: distanceMatrix?.[prevIdx]?.[idx] ?? 0,
+          }
+        : null;
 
-    return {
-      name: stop.name,
-      lat: stop.lat,
-      lng: stop.lng,
-      originalIdx: idx,
-      position,
-      travelFromPrev,
-    };
-  });
+      return {
+        name: stop.name,
+        lat: stop.lat,
+        lng: stop.lng,
+        originalIdx: idx,
+        position,
+        travelFromPrev,
+      };
+    });
 
   // Ask Gemini for a brief description of each stop in context of the trip
   const stopNames = orderedStops.map((s, i) => `${i + 1}. ${s.name}`).join('\n');
@@ -53,9 +55,9 @@ Keep each description under 20 words. No markdown. No numbering in the strings.
 
   let descriptions = orderedStops.map(() => '');
   try {
-    const result = await llm.invoke(prompt);
+    const result = await invokeLlm(llm, prompt);
     const rawText = extractLlmText(result);
-    const parsed = JSON.parse(rawText);
+    const parsed = parseLlmJson(rawText, 'array');
     if (Array.isArray(parsed)) {
       descriptions = parsed;
     }

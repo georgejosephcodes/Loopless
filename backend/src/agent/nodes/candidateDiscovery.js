@@ -8,18 +8,20 @@
  */
 
 const llm = require('../../config/llm');
-const { extractLlmText } = require('../../utils/llm');
+const { extractLlmText, parseLlmJson, invokeLlm } = require('../../utils/llm');
 
 async function candidateDiscovery(state) {
   const { intent, maxStops, rejectedNames, validStops } = state;
 
   // How many more stops do we still need?
-  const stillNeeded = maxStops - (validStops?.length ?? 0);
+  const stillNeeded = Math.max(1, maxStops - (validStops?.length ?? 0));
   // Ask for extra candidates to have buffer for geocoding failures
-  const askFor = stillNeeded + Math.ceil(stillNeeded * 0.5);
+  const askFor = Math.min(stillNeeded + Math.ceil(stillNeeded * 0.5), 15);
 
-  const rejectedNote = rejectedNames?.length
-    ? `\n\nIMPORTANT: The following places were previously rejected (outside radius or failed geocoding). Do NOT suggest them again:\n${rejectedNames.map(n => `- ${n}`).join('\n')}\nSuggest ${stillNeeded} different replacements instead.`
+  const alreadyPicked = (validStops || []).map((s) => s.name).filter(Boolean);
+  const avoidList = [...alreadyPicked, ...(rejectedNames || [])];
+  const rejectedNote = avoidList.length
+    ? `\n\nIMPORTANT: Do NOT suggest any of these places again (already selected, outside radius, or failed geocoding):\n${avoidList.map((n) => `- ${n}`).join('\n')}\nSuggest ${stillNeeded} different replacements instead.`
     : '';
 
   const prompt = `
@@ -47,18 +49,29 @@ Return ONLY a valid JSON array of place name strings:
 No markdown. No explanation.
 `;
 
-  const result = await llm.invoke(prompt);
+  const result = await invokeLlm(llm, prompt);
   const rawText = extractLlmText(result);
 
   let candidates;
   try {
-    candidates = JSON.parse(rawText);
+    candidates = parseLlmJson(rawText, 'array');
     if (!Array.isArray(candidates)) throw new Error('Not an array');
   } catch {
     throw new Error('Candidate discovery: failed to parse Gemini response as JSON array');
   }
 
-  return { candidates };
+  const seen = new Set(avoidList.map((n) => String(n).split(',')[0].trim().toLowerCase()).filter(Boolean));
+  const cleaned = [];
+  for (const raw of candidates) {
+    if (typeof raw !== 'string') continue;
+    const name = raw.trim();
+    const base = name.split(',')[0].trim().toLowerCase();
+    if (!name || !base || seen.has(base)) continue;
+    seen.add(base);
+    cleaned.push(name);
+  }
+
+  return { candidates: cleaned };
 }
 
 module.exports = { candidateDiscovery };

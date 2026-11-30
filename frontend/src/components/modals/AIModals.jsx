@@ -162,6 +162,7 @@ export const NaturalPlanModal = ({
             <textarea
               className="input"
               rows={3}
+              maxLength={500}
               autoFocus
               value={prompt}
               disabled={loading}

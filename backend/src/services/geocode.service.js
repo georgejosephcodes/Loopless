@@ -10,7 +10,8 @@ async function geocodePlace(placeName) {
     const geoRes = await axios.get(
       `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(
         placeName
-      )}&limit=1&apiKey=${GEOAPIFY_API_KEY}`
+      )}&limit=1&apiKey=${GEOAPIFY_API_KEY}`,
+      { timeout: 8000 }
     );
 
     const feature = geoRes.data.features?.[0];

@@ -17,6 +17,15 @@ import { useApi, errorMessage } from '../lib/api';
 const RADIUS_OPTIONS = [0, 5, 10, 25, 50, 100];
 const BASE_URL = import.meta.env.VITE_API_URL || '';
 
+function isSamePlace(a, b) {
+  const latDiff = Math.abs(Number(a.lat) - Number(b.lat));
+  const lngDiff = Math.abs(Number(a.lng) - Number(b.lng));
+  if (latDiff < 0.0001 && lngDiff < 0.0001) return true;
+  const nameA = String(a.name || '').split(',')[0].trim().toLowerCase();
+  const nameB = String(b.name || '').split(',')[0].trim().toLowerCase();
+  return Boolean(nameA && nameA === nameB && latDiff < 0.005 && lngDiff < 0.005);
+}
+
 const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
   const authApi = useApi();
   const [loading, setLoading] = useState(false);
@@ -127,12 +136,7 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
 
   const handleAddLocation = (place) => {
     if (bucketList.length >= 15) return;
-    const isDuplicate = bucketList.some(
-      (loc) =>
-        Math.abs(Number(loc.lat) - Number(place.lat)) < 0.0001 &&
-        Math.abs(Number(loc.lng) - Number(place.lng)) < 0.0001
-    );
-    if (isDuplicate) {
+    if (bucketList.some((loc) => isSamePlace(loc, place))) {
       toast.error('This stop is already in your route');
       return;
     }
@@ -234,16 +238,8 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
       const newPlacesToAdd = [];
       aiPlaces.forEach((place) => {
         const isDuplicate =
-          existingLocations.some(
-            (loc) =>
-              Math.abs(Number(loc.lat) - Number(place.lat)) < 0.0001 &&
-              Math.abs(Number(loc.lng) - Number(place.lng)) < 0.0001
-          ) ||
-          newPlacesToAdd.some(
-            (loc) =>
-              Math.abs(Number(loc.lat) - Number(place.lat)) < 0.0001 &&
-              Math.abs(Number(loc.lng) - Number(place.lng)) < 0.0001
-          );
+          existingLocations.some((loc) => isSamePlace(loc, place)) ||
+          newPlacesToAdd.some((loc) => isSamePlace(loc, place));
         if (!isDuplicate) {
           newPlacesToAdd.push({ ...place, id: crypto.randomUUID() });
         }
@@ -270,6 +266,21 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
     setShowNLModal(true);
   };
 
+  const NEAR_ME_RE = /\b(near me|around me|nearby|my location|current location)\b/i;
+
+  const requestCurrentPosition = () =>
+    new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error('Geolocation is not supported by your browser.'));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => reject(new Error('Allow location access or include a city name (e.g., "cafes in Kochi").')),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+
   const handleGenerateNLPlan = async () => {
     if (!nlPrompt.trim()) {
       setNlError('Describe the trip you want to plan.');
@@ -290,9 +301,16 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
     setNlPreview(null);
 
     try {
+      let resolvedLocation = userLocation;
+      if (!resolvedLocation && NEAR_ME_RE.test(nlPrompt)) {
+        resolvedLocation = await requestCurrentPosition();
+        if (controller.signal.aborted) return;
+        setUserLocation(resolvedLocation);
+      }
+
       const result = await streamAIPlan(nlPrompt.trim(), {
         signal: controller.signal,
-        userLocation: userLocation ?? null,
+        userLocation: resolvedLocation ?? null,
         onStep: (evt) => {
           setNlSteps((prev) => ({
             ...prev,
@@ -327,16 +345,8 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
     for (const place of places) {
       if (newPlacesToAdd.length >= remainingSlots) break;
       const isDuplicate =
-        existingLocations.some(
-          (loc) =>
-            Math.abs(Number(loc.lat) - Number(place.lat)) < 0.0001 &&
-            Math.abs(Number(loc.lng) - Number(place.lng)) < 0.0001
-        ) ||
-        newPlacesToAdd.some(
-          (loc) =>
-            Math.abs(Number(loc.lat) - Number(place.lat)) < 0.0001 &&
-            Math.abs(Number(loc.lng) - Number(place.lng)) < 0.0001
-        );
+        existingLocations.some((loc) => isSamePlace(loc, place)) ||
+        newPlacesToAdd.some((loc) => isSamePlace(loc, place));
       if (!isDuplicate) {
         newPlacesToAdd.push({ ...place, id: crypto.randomUUID() });
       }

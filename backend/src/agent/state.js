@@ -1,28 +1,33 @@
-/**
- * TripPlanState — shared state object passed between every LangGraph node.
- * Each node reads from it and returns a partial update (only the keys it changed).
- */
+const { Annotation } = require('@langchain/langgraph');
+
+const replace = (fallback) =>
+  Annotation({
+    reducer: (_, next) => next,
+    default: fallback,
+  });
 
 /**
- * @typedef {Object} TripPlanState
- * @property {string}   userPrompt          - Raw NL input from the user
- * @property {{lat: number, lng: number}|null} userLocation - Browser GPS coords if available
- * @property {Object}   intent              - Parsed intent: { city, referenceLocation, radiusKm, categories, pace }
- * @property {Array}    candidates          - POI names suggested by Gemini (strings)
- * @property {Array}    validStops          - Geocoded + radius-filtered stops [{ name, lat, lng, reason }]
- * @property {Array}    rejectedNames       - Names that failed geocoding or were outside radius (fed back to Node 2)
- * @property {number}   retryCount          - How many times Node 2→3 has looped
- * @property {number}   maxStops            - Target stop count (from intent)
- * @property {number[][]} distanceMatrix    - NxN road distances in metres
- * @property {number[][]} durationMatrix    - NxN road durations in seconds
- * @property {boolean[][]} estimatedMatrix  - NxN flags for estimated (non-ORS) cells
- * @property {number[]}   orderedIndices    - TSP result: stop indices in optimal visit order
- * @property {Array}    itinerary           - Final narrated itinerary rows from Node 6
- * @property {string[]} sseEvents           - SSE payloads already emitted (for replay on reconnect)
- * @property {string}   error               - Set if any node hits an unrecoverable error
+ * LangGraph state schema for the 6-node Loopless trip planning pipeline.
  */
+const TripPlanAnnotation = Annotation.Root({
+  userPrompt: replace(() => ''),
+  userLocation: replace(() => null),
+  intent: replace(() => null),
+  candidates: replace(() => []),
+  validStops: replace(() => []),
+  rejectedNames: replace(() => []),
+  retryCount: replace(() => 0),
+  maxStops: replace(() => 6),
+  distanceMatrix: replace(() => []),
+  durationMatrix: replace(() => []),
+  estimatedMatrix: replace(() => []),
+  orderedIndices: replace(() => []),
+  totalDistanceMetres: replace(() => 0),
+  itinerary: replace(() => []),
+  routeGeometry: replace(() => []),
+  error: replace(() => null),
+});
 
-/** @returns {TripPlanState} */
 function createInitialState(userPrompt, userLocation = null) {
   return {
     userPrompt,
@@ -37,11 +42,11 @@ function createInitialState(userPrompt, userLocation = null) {
     durationMatrix: [],
     estimatedMatrix: [],
     orderedIndices: [],
+    totalDistanceMetres: 0,
     itinerary: [],
-    sseEvents: [],
+    routeGeometry: [],
     error: null,
   };
 }
 
-module.exports = { createInitialState };
-
+module.exports = { TripPlanAnnotation, createInitialState };

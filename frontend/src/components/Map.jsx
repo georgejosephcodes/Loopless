@@ -27,7 +27,9 @@ const CONTAINER_STYLE = { width: '100%', height: '100%' };
 const DEFAULT_CENTER = { lat: 20.5937, lng: 78.9629 };
 const GEOAPIFY_KEY = import.meta.env.VITE_GEOAPIFY_API_KEY;
 const RETINA = L.Browser.retina ? '@2x' : '';
-const MAX_CONCURRENT_TILES = 4;
+const MAX_CONCURRENT_TILES = 2;
+const MIN_TILE_INTERVAL_MS = 220; // Keep Geoapify under 5 req/s burst limit.
+const TILE_LOAD_TIMEOUT_MS = 8000;
 
 const getTileProviders = () => {
   const providers = [];
@@ -42,15 +44,6 @@ const getTileProviders = () => {
         'Powered by <a href="https://www.geoapify.com/">Geoapify</a> | &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     });
   }
-  providers.push({
-    id: 'carto-dark',
-    url: `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}${RETINA}.png`,
-    subdomains: 'abcd',
-    className: '',
-    maxZoom: 20,
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-  });
   providers.push({
     id: 'osm-dark',
     url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -69,12 +62,14 @@ const PREVIEW_COLOR = '#8B8B96';
 const USER_COLOR = '#1E90FF';
 const RADIUS_COLOR = '#00FF85';
 
-// Concurrency-capped TileLayer with backoff retries to prevent tile bursts from dropping.
+// Rate-spaced TileLayer with timeout safety so Geoapify bursts never stall or drop tiles.
 const ThrottledTileLayer = L.TileLayer.extend({
   initialize(url, options) {
     L.TileLayer.prototype.initialize.call(this, url, options);
     this._tileQueue = [];
     this._activeLoads = 0;
+    this._lastStartAt = 0;
+    this._drainTimer = null;
     this._abortedTiles = new WeakSet();
   },
 
@@ -85,6 +80,10 @@ const ThrottledTileLayer = L.TileLayer.extend({
 
   onRemove(map) {
     this.off('tileunload', this._handleTileUnload, this);
+    if (this._drainTimer) {
+      window.clearTimeout(this._drainTimer);
+      this._drainTimer = null;
+    }
     this._tileQueue = [];
     this._activeLoads = 0;
     L.TileLayer.prototype.onRemove.call(this, map);
@@ -110,31 +109,49 @@ const ThrottledTileLayer = L.TileLayer.extend({
     this._drainQueue();
   },
 
+  _scheduleDrain(delayMs) {
+    if (this._drainTimer || !this._map) return;
+    this._drainTimer = window.setTimeout(() => {
+      this._drainTimer = null;
+      this._drainQueue();
+    }, delayMs);
+  },
+
   _drainQueue() {
     while (this._activeLoads < MAX_CONCURRENT_TILES && this._tileQueue.length > 0) {
-      const job = this._tileQueue.shift();
-      if (!job || this._abortedTiles.has(job.tile) || !this._map) continue;
+      const next = this._tileQueue[0];
+      if (!next || this._abortedTiles.has(next.tile) || !this._map) {
+        this._tileQueue.shift();
+        continue;
+      }
 
+      const elapsed = Date.now() - this._lastStartAt;
+      if (elapsed < MIN_TILE_INTERVAL_MS) {
+        this._scheduleDrain(MIN_TILE_INTERVAL_MS - elapsed);
+        return;
+      }
+
+      const job = this._tileQueue.shift();
+      this._lastStartAt = Date.now();
       this._activeLoads += 1;
+      let settled = false;
+      let timeoutId = null;
+
       const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (timeoutId) window.clearTimeout(timeoutId);
         this._activeLoads = Math.max(0, this._activeLoads - 1);
         job.tile.onload = null;
         job.tile.onerror = null;
         this._drainQueue();
       };
 
-      job.tile.onload = () => {
-        finish();
-        if (!this._abortedTiles.has(job.tile)) {
-          job.done(null, job.tile);
-        }
-      };
-
-      job.tile.onerror = () => {
+      const failOrRetry = () => {
         finish();
         if (this._abortedTiles.has(job.tile) || !this._map) return;
-        if (job.attempt < 1) {
-          const delay = 250 + Math.floor(Math.random() * 150);
+        if (job.attempt < 2) {
+          const delay = 650 * (job.attempt + 1) + Math.floor(Math.random() * 200);
           window.setTimeout(() => {
             if (!this._abortedTiles.has(job.tile) && this._map) {
               this._enqueueTile(job.tile, job.url, job.done, job.attempt + 1);
@@ -145,6 +162,16 @@ const ThrottledTileLayer = L.TileLayer.extend({
         }
       };
 
+      timeoutId = window.setTimeout(failOrRetry, TILE_LOAD_TIMEOUT_MS);
+
+      job.tile.onload = () => {
+        finish();
+        if (!this._abortedTiles.has(job.tile)) {
+          job.done(null, job.tile);
+        }
+      };
+
+      job.tile.onerror = failOrRetry;
       job.tile.src = job.attempt === 0 ? job.url : `${job.url}${job.url.includes('?') ? '&' : '?'}retry=${job.attempt}`;
     }
   },
@@ -158,36 +185,30 @@ function AtlasTiles() {
 
   useEffect(() => {
     let errorCount = 0;
-    let loadedAny = false;
     let switched = false;
 
-    const layer = new ThrottledTileLayer(cfg.url, {
+    const LayerCtor = cfg.id === 'geoapify' ? ThrottledTileLayer : L.TileLayer;
+    const layer = new LayerCtor(cfg.url, {
       attribution: cfg.attribution,
       ...(cfg.subdomains ? { subdomains: cfg.subdomains } : {}),
       className: cfg.className,
       maxZoom: cfg.maxZoom,
-      keepBuffer: 2,
-      updateWhenIdle: true,
+      keepBuffer: cfg.id === 'geoapify' ? 2 : 4,
+      updateWhenIdle: cfg.id === 'geoapify',
       updateWhenZooming: false,
     });
 
-    const handleTileLoad = () => {
-      loadedAny = true;
-    };
-
     const handleTileError = () => {
       errorCount += 1;
-      if (!switched && ((!loadedAny && errorCount >= 2) || errorCount >= 4) && providerIdx < providers.length - 1) {
+      if (!switched && errorCount >= 3 && providerIdx < providers.length - 1) {
         switched = true;
         setProviderIdx((i) => Math.min(i + 1, providers.length - 1));
       }
     };
 
-    layer.on('tileload', handleTileLoad);
     layer.on('tileerror', handleTileError);
     layer.addTo(map);
     return () => {
-      layer.off('tileload', handleTileLoad);
       layer.off('tileerror', handleTileError);
       layer.remove();
     };

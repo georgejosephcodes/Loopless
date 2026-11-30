@@ -321,24 +321,28 @@ function registerChatHandlers(io, socket) {
       );
       const targetName = await resolveTargetName(targetId, activeName);
 
-      const trip = await Trip.findById(id);
-      if (!trip) {
-        emitRoomError(socket, 'NOT_FOUND', 'Trip not found.');
-        return;
-      }
+      // Atomic guard avoids duplicate ban entries/system notices on rapid clicks.
+      const updatedTrip = await Trip.findOneAndUpdate(
+        { _id: id, 'bannedUsers.userId': { $ne: targetId } },
+        { $push: { bannedUsers: { userId: targetId, name: targetName } } },
+        { returnDocument: 'after' }
+      );
 
-      const alreadyBanned = (trip.bannedUsers || []).some((b) => String(b.userId) === targetId);
-      if (!alreadyBanned) {
-        trip.bannedUsers.push({ userId: targetId, name: targetName });
-        await trip.save();
+      let tripForList = updatedTrip;
+      if (updatedTrip) {
+        await persistAndBroadcastSystemMessage(io, id, `${targetName} was banned from the room by the admin.`);
+      } else {
+        tripForList = await Trip.findById(id, 'bannedUsers');
+        if (!tripForList) {
+          emitRoomError(socket, 'NOT_FOUND', 'Trip not found.');
+          return;
+        }
       }
-
-      await persistAndBroadcastSystemMessage(io, id, `${targetName} was banned from the room by the admin.`);
 
       const participants = await getParticipants(io, id, { excludeUserIds: [targetId] });
       io.to(tripRoomName(id)).emit('participants-updated', { participants });
       io.to(userRoomName(id, user.id)).emit('banned-users-updated', {
-        bannedUsers: serializeBannedUsers(trip),
+        bannedUsers: serializeBannedUsers(tripForList),
       });
     } catch (err) {
       console.error('ban-user error:', err);

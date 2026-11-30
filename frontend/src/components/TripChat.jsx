@@ -90,6 +90,11 @@ function TripChatInner({
 
   const isAdmin = chat.role === 'admin';
   const onlineCount = chat.participants.length;
+  const isBlocked =
+    chat.status === 'banned' ||
+    chat.status === 'kicked' ||
+    chat.status === 'revoked' ||
+    chat.status === 'error';
 
   return (
     <>
@@ -136,7 +141,7 @@ function TripChatInner({
             </div>
 
             <div className="trip-chat-head-actions">
-              {chat.canConnect && (
+              {chat.canConnect && !isBlocked && (
                 <button
                   type="button"
                   className={`icon-btn icon-btn-sm${showMembers ? ' is-active' : ''}`}
@@ -223,7 +228,7 @@ function TripChatInner({
 
           {chat.canConnect && (
             <>
-              {showMembers && (
+              {showMembers && !isBlocked && (
                 <div className="trip-chat-members">
                   <div className="trip-chat-members-head">
                     <span>In this room ({onlineCount})</span>
@@ -332,43 +337,45 @@ function TripChatInner({
                 </div>
               )}
 
-              <div className="trip-chat-feed">
-                {chat.status === 'connecting' && chat.messages.length === 0 ? (
-                  <div className="trip-chat-feed-empty">
-                    <span className="spinner" /> Connecting to room…
-                  </div>
-                ) : chat.messages.length === 0 ? (
-                  <div className="trip-chat-feed-empty">
-                    No messages yet. Start planning with text messages.
-                  </div>
-                ) : (
-                  chat.messages.map((m) => {
-                    if (m.type === 'system') {
+              {!isBlocked && (
+                <div className="trip-chat-feed">
+                  {chat.status === 'connecting' && chat.messages.length === 0 ? (
+                    <div className="trip-chat-feed-empty">
+                      <span className="spinner" /> Connecting to room…
+                    </div>
+                  ) : chat.messages.length === 0 ? (
+                    <div className="trip-chat-feed-empty">
+                      No messages yet. Start planning with text messages.
+                    </div>
+                  ) : (
+                    chat.messages.map((m) => {
+                      if (m.type === 'system') {
+                        return (
+                          <div key={m.id} className="trip-chat-sys">
+                            {m.text}
+                          </div>
+                        );
+                      }
+                      const mine = chat.selfUserId && m.senderId === chat.selfUserId;
                       return (
-                        <div key={m.id} className="trip-chat-sys">
-                          {m.text}
+                        <div key={m.id} className={`trip-chat-msg${mine ? ' is-mine' : ''}`}>
+                          <div className="trip-chat-msg-meta">
+                            <span className="trip-chat-msg-sender">{mine ? 'You' : m.senderName}</span>
+                            {m.senderRole === 'admin' && (
+                              <span className="trip-chat-admin-tag">Admin</span>
+                            )}
+                            <span className="trip-chat-msg-time num">{formatTime(m.createdAt)}</span>
+                          </div>
+                          <div className="trip-chat-msg-bubble">{m.text}</div>
                         </div>
                       );
-                    }
-                    const mine = chat.selfUserId && m.senderId === chat.selfUserId;
-                    return (
-                      <div key={m.id} className={`trip-chat-msg${mine ? ' is-mine' : ''}`}>
-                        <div className="trip-chat-msg-meta">
-                          <span className="trip-chat-msg-sender">{mine ? 'You' : m.senderName}</span>
-                          {m.senderRole === 'admin' && (
-                            <span className="trip-chat-admin-tag">Admin</span>
-                          )}
-                          <span className="trip-chat-msg-time num">{formatTime(m.createdAt)}</span>
-                        </div>
-                        <div className="trip-chat-msg-bubble">{m.text}</div>
-                      </div>
-                    );
-                  })
-                )}
-                <div ref={feedEndRef} />
-              </div>
+                    })
+                  )}
+                  <div ref={feedEndRef} />
+                </div>
+              )}
 
-              {chat.status !== 'banned' && chat.status !== 'revoked' && (
+              {!isBlocked && (
                 <form className="trip-chat-composer" onSubmit={handleSubmit}>
                   <input
                     type="text"

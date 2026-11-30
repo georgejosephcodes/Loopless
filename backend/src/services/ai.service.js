@@ -1,5 +1,5 @@
 const llm = require('../config/llm');
-const { extractLlmText } = require('../utils/llm');
+const { extractLlmText, invokeLlm } = require('../utils/llm');
 const CATEGORY_MAP = require('../constants/categories');
 const { norm, haversineDistance } = require('../utils/geo');
 const { sha1Hex } = require('../utils/hashing');
@@ -48,7 +48,7 @@ Return ONLY valid JSON array:
 No markdown.
 No explanation.
 `;
-    const geminiResult = await llm.invoke(prompt);
+    const geminiResult = await invokeLlm(llm, prompt);
     const rawText = extractLlmText(geminiResult);
 
     let suggestedPlaces = [];
@@ -227,7 +227,7 @@ No explanation.
 No additional text.
 `;
 
-    const geminiResult = await llm.invoke(prompt);
+    const geminiResult = await invokeLlm(llm, prompt);
     const rawText = extractLlmText(geminiResult);
 
     let plan;

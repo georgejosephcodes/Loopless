@@ -7,11 +7,23 @@
  */
 
 const llm = require('../../config/llm');
-const { extractLlmText } = require('../../utils/llm');
+const { extractLlmText, parseLlmJson, invokeLlm } = require('../../utils/llm');
+
+const NEAR_ME_RE = /\b(near me|around me|nearby|my location|current location)\b/i;
+
+function hasValidLocation(loc) {
+  return Boolean(loc && Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lng)));
+}
 
 async function intentParser(state) {
-  const locationHint = state.userLocation
-    ? `\nThe user's current GPS location is: lat=${state.userLocation.lat.toFixed(5)}, lng=${state.userLocation.lng.toFixed(5)}. If the prompt says "near me", "around me", "my location", "current location", or similar, set "useUserLocation": true, infer the nearest city/town name for "city", and use that city for "referenceLocation".`
+  const hasLoc = hasValidLocation(state.userLocation);
+  const asksNearMe = NEAR_ME_RE.test(state.userPrompt || '');
+  if (asksNearMe && !hasLoc) {
+    return { error: 'Enable location access on the map or include a city name in your trip description.' };
+  }
+
+  const locationHint = hasLoc
+    ? `\nThe user's current GPS location is: lat=${Number(state.userLocation.lat).toFixed(5)}, lng=${Number(state.userLocation.lng).toFixed(5)}. If the prompt says "near me", "around me", "nearby", "my location", "current location", or similar, set "useUserLocation": true, infer the nearest city/town name for "city", and use that city for "referenceLocation".`
     : '';
 
   const prompt = `
@@ -34,12 +46,15 @@ If the prompt is meaningless or no destination can be determined, return { "erro
 Return ONLY valid JSON, no markdown, no explanation.
 `;
 
-  const result = await llm.invoke(prompt);
+  const result = await invokeLlm(llm, prompt);
   const rawText = extractLlmText(result);
 
   let intent;
   try {
-    intent = JSON.parse(rawText);
+    intent = parseLlmJson(rawText, 'object');
+    if (!intent || typeof intent !== 'object' || Array.isArray(intent)) {
+      throw new Error('Not an object');
+    }
   } catch {
     throw new Error('Intent parser: failed to parse Gemini response as JSON');
   }
@@ -47,6 +62,24 @@ Return ONLY valid JSON, no markdown, no explanation.
   if (intent.error === 'INVALID_PROMPT') {
     return { error: 'Could not understand your trip description. Please rephrase.' };
   }
+
+  if (intent.useUserLocation && !hasLoc) {
+    return { error: 'Enable location access on the map or include a city name in your trip description.' };
+  }
+
+  const hasAnchorName = Boolean(String(intent.referenceLocation || intent.city || '').trim());
+  if (!intent.useUserLocation && !hasAnchorName) {
+    return { error: 'Could not determine a destination. Please mention a city or enable location access.' };
+  }
+
+  if (intent.useUserLocation && !String(intent.city || '').trim()) {
+    intent.city = 'near you';
+  }
+
+  const parsedRadius = Number(String(intent.radiusKm ?? '').replace(/[^\d.]/g, ''));
+  intent.radiusKm = Number.isFinite(parsedRadius) && parsedRadius > 0
+    ? Math.min(Math.max(parsedRadius, 1), 250)
+    : 20;
 
   const maxStops = Math.min(Math.max(Number(intent.maxStops) || 5, 2), 10);
 

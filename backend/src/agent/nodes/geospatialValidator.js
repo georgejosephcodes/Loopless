@@ -13,32 +13,53 @@ const { geocodePlace } = require('../../services/geocode.service');
 const { haversineDistance, norm } = require('../../utils/geo');
 
 async function geospatialValidator(state) {
-  const { candidates, intent, validStops: existingValid = [] } = state;
+  const {
+    candidates,
+    intent,
+    validStops: existingValid = [],
+    rejectedNames: existingRejected = [],
+  } = state;
 
   const radiusKm = Number(intent.radiusKm) || 20;
 
+  const anchorQuery = String(intent.referenceLocation || intent.city || '').trim();
+  const hasLoc = Boolean(
+    state.userLocation &&
+    Number.isFinite(Number(state.userLocation.lat)) &&
+    Number.isFinite(Number(state.userLocation.lng))
+  );
   // Use browser GPS directly when prompt requested "near me", otherwise geocode the anchor
-  const anchor = intent.useUserLocation && state.userLocation
+  const anchor = intent.useUserLocation && hasLoc
     ? { lat: Number(state.userLocation.lat), lng: Number(state.userLocation.lng) }
-    : await geocodePlace(intent.referenceLocation || intent.city);
+    : (anchorQuery ? await geocodePlace(anchorQuery) : null);
   if (!anchor) {
-    throw new Error(`Geospatial validator: could not geocode anchor "${intent.referenceLocation || intent.city}"`);
+    throw new Error(
+      anchorQuery
+        ? `Geospatial validator: could not geocode anchor "${anchorQuery}"`
+        : 'Enable location access or include a city name in your trip description.'
+    );
   }
 
   const usedCoords = new Set(
     existingValid.map(s => `${Number(s.lat).toFixed(4)},${Number(s.lng).toFixed(4)}`)
   );
+  const usedNames = new Set(
+    existingValid.map(s => String(s.name || '').split(',')[0].trim().toLowerCase()).filter(Boolean)
+  );
 
   const newValid = [];
-  const rejectedNames = [];
+  const rejectedSet = new Set(existingRejected);
 
   for (const candidateName of candidates) {
     // Skip if we already have enough stops
     if (existingValid.length + newValid.length >= state.maxStops) break;
 
+    const candidateBase = String(candidateName || '').split(',')[0].trim().toLowerCase();
+    if (!candidateBase || usedNames.has(candidateBase)) continue;
+
     const geocoded = await geocodePlace(candidateName);
     if (!geocoded) {
-      rejectedNames.push(candidateName);
+      rejectedSet.add(candidateName);
       continue;
     }
 
@@ -49,16 +70,20 @@ async function geospatialValidator(state) {
     );
 
     if (distance > radiusKm) {
-      rejectedNames.push(candidateName);
+      rejectedSet.add(candidateName);
       continue;
     }
 
     const coordKey = `${Number(lat).toFixed(4)},${Number(lng).toFixed(4)}`;
-    if (usedCoords.has(coordKey)) continue;
+    const displayName = formatted || candidateName;
+    const baseName = String(displayName).split(',')[0].trim().toLowerCase();
+    if (usedCoords.has(coordKey) || (baseName && usedNames.has(baseName))) continue;
     usedCoords.add(coordKey);
+    usedNames.add(candidateBase);
+    if (baseName) usedNames.add(baseName);
 
     newValid.push({
-      name: formatted || candidateName,
+      name: displayName,
       lat,
       lng,
       reason: '',
@@ -67,7 +92,7 @@ async function geospatialValidator(state) {
 
   return {
     validStops: [...existingValid, ...newValid],
-    rejectedNames,
+    rejectedNames: Array.from(rejectedSet),
   };
 }
 

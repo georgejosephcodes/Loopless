@@ -37,4 +37,7 @@ const authLimiter = build(
 // Public share link reads.
 const sharedLimiter = build('rl:shared:', 60 * 1000, 60, 'Too many requests. Please slow down.');
 
-module.exports = { authLimiter, sharedLimiter };
+// AI endpoints (LangGraph SSE, autofill, itinerary): protect Gemini + Geoapify quota.
+const aiLimiter = build('rl:ai:', 15 * 60 * 1000, 15, 'AI rate limit reached. Please wait 15 minutes.');
+
+module.exports = { authLimiter, sharedLimiter, aiLimiter };

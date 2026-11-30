@@ -15,10 +15,17 @@ const defaultOrsImpl = () => ({
 });
 let orsImpl = defaultOrsImpl();
 
+const defaultGeocodeImpl = async () => null;
+let geocodeImpl = defaultGeocodeImpl;
+
 // Tests set this to control what the optimize endpoint's distance lookup
 // returns, without ever hitting the real ORS API.
 function setOrsMock(overrides) {
   orsImpl = { ...defaultOrsImpl(), ...overrides };
+}
+
+function setGeocodeMock(fn) {
+  geocodeImpl = fn || defaultGeocodeImpl;
 }
 
 // config/env.js reads process.env once, at first require -- these must be
@@ -80,6 +87,9 @@ async function start() {
   orsService.getORSMatrices = (...args) => orsImpl.getORSMatrices(...args);
   orsService.getORSRouteGeometry = (...args) => orsImpl.getORSRouteGeometry(...args);
 
+  const geocodeService = require('../../src/services/geocode.service');
+  geocodeService.geocodePlace = (...args) => geocodeImpl(...args);
+
   const app = require('../../src/app');
   const redisClient = require('../../src/config/redis');
   if (!redisClient.isOpen) {
@@ -112,6 +122,7 @@ async function reset(redisClient) {
   await Promise.all(Object.values(collections).map((c) => c.deleteMany({})));
   await redisClient.flushAll();
   orsImpl = defaultOrsImpl();
+  geocodeImpl = defaultGeocodeImpl;
 }
 
 async function stop(redisClient) {
@@ -150,6 +161,7 @@ module.exports = {
   reset,
   stop,
   setOrsMock,
+  setGeocodeMock,
   createClerkUser,
   TEST_CLERK_WEBHOOK_SECRET,
   TEST_TOKEN_PREFIX,

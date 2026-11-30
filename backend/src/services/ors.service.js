@@ -86,7 +86,8 @@ async function getORSMatrices(locations) {
         headers: {
           Authorization: ORS_API_KEY,
           'Content-Type': 'application/json'
-        }
+        },
+        timeout: 12000
       }
     );
 
@@ -135,18 +136,32 @@ async function getORSMatrices(locations) {
  * exceeds ORS route limits, falls back leg-by-leg so routable segments keep real road geometry.
  */
 async function fetchORSSegmentGeometry(locs) {
-  const coordinates = locs.map(loc => [loc.lng, loc.lat]);
+  // Collapse consecutive identical waypoints so ORS directions never rejects zero-length legs.
+  const deduped = [];
+  for (const loc of locs) {
+    const lat = Number(loc.lat);
+    const lng = Number(loc.lng);
+    const prev = deduped[deduped.length - 1];
+    if (prev && Math.abs(prev.lat - lat) < 1e-5 && Math.abs(prev.lng - lng) < 1e-5) {
+      continue;
+    }
+    deduped.push({ lat, lng });
+  }
+  if (deduped.length < 2) return [];
+
+  const coordinates = deduped.map((loc) => [loc.lng, loc.lat]);
   const res = await axios.post(
     'https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson',
     {
       coordinates,
-      geometry_simplify: true
+      geometry_simplify: false
     },
     {
       headers: {
         Authorization: ORS_API_KEY,
         'Content-Type': 'application/json'
-      }
+      },
+      timeout: 12000
     }
   );
 
@@ -191,4 +206,4 @@ async function getORSRouteGeometry(orderedLocations) {
   return combined;
 }
 
-module.exports = { getORSMatrices, getORSRouteGeometry };
+module.exports = { getORSMatrices, getORSRouteGeometry, estimateDistanceAndDuration };

@@ -1,5 +1,5 @@
 const llm = require('../config/llm');
-const { extractLlmText } = require('../utils/llm');
+const { extractLlmText, invokeLlm } = require('../utils/llm');
 const { sha1Hex } = require('../utils/hashing');
 const { minutesToTimeString } = require('../utils/time');
 const { getCache, setCache } = require('./cache.service');
@@ -142,7 +142,7 @@ async function scheduleItineraryWithGemini({
 
   let rawText;
   try {
-    const aiMessage = await llm.invoke(prompt);
+    const aiMessage = await invokeLlm(llm, prompt);
     rawText = extractLlmText(aiMessage);
   } catch (err) {
     throw new GeminiItineraryError(`LLM request failed: ${err.message}`);

@@ -2,6 +2,9 @@ const { getAIAutofillPlaces } = require('../services/ai.service');
 const { runPlanGraph } = require('../agent/graph');
 const { initSSE } = require('../agent/stream');
 
+const MAX_PROMPT_LENGTH = 500;
+const MAX_START_PLACE_LENGTH = 200;
+
 /**
  * POST /api/ai-autofill
  * Mode A helper: user typed a city/anchor + category → get suggested stops to add manually.
@@ -17,11 +20,23 @@ async function aiAutofill(req, res) {
     category = 'Mixed',
   } = req.body;
 
-  if (!startPlace || lat == null || lng == null) {
+  if (!startPlace || typeof startPlace !== 'string' || !startPlace.trim() || lat == null || lng == null) {
     return res.status(400).json({ error: 'Starting place, latitude, and longitude are required.' });
   }
+  if (startPlace.trim().length > MAX_START_PLACE_LENGTH) {
+    return res.status(400).json({ error: `Starting place must be ${MAX_START_PLACE_LENGTH} characters or fewer.` });
+  }
 
-  const places = await getAIAutofillPlaces({ startPlace, lat, lng, radiusKm, maxStops, category });
+  const safeRadius = Math.min(Math.max(Number(radiusKm) || 25, 1), 250);
+  const safeMaxStops = Math.min(Math.max(Number(maxStops) || 5, 1), 15);
+  const places = await getAIAutofillPlaces({
+    startPlace: startPlace.trim(),
+    lat,
+    lng,
+    radiusKm: safeRadius,
+    maxStops: safeMaxStops,
+    category,
+  });
 
   if (!places.length) {
     return res.status(500).json({ error: 'Could not generate autofill places.' });
@@ -45,6 +60,9 @@ async function aiPlan(req, res) {
 
   if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
     return res.status(400).json({ error: 'A trip description is required.' });
+  }
+  if (prompt.trim().length > MAX_PROMPT_LENGTH) {
+    return res.status(400).json({ error: `Trip description must be ${MAX_PROMPT_LENGTH} characters or fewer.` });
   }
 
   // Start SSE stream
