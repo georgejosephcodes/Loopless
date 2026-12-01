@@ -21,4 +21,7 @@ const sharedLimiter = build('rl:shared:', 60 * 1000, 60, 'Too many requests. Ple
 // AI endpoints (LangGraph SSE, autofill, itinerary): protect Gemini + Geoapify quota.
 const aiLimiter = build('rl:ai:', 15 * 60 * 1000, 15, 'AI rate limit reached. Please wait 15 minutes.');
 
-module.exports = { sharedLimiter, aiLimiter };
+// Place search autocomplete proxy.
+const geocodeLimiter = build('rl:geo:', 60 * 1000, 60, 'Too many search requests. Please slow down.');
+
+module.exports = { sharedLimiter, aiLimiter, geocodeLimiter };

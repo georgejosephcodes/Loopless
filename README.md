@@ -133,7 +133,7 @@ The Node.js backend compiles `tsp.cpp` (`g++ -O3`) on `prestart` / `predev` / `p
 
 ### 3. Map Rendering & Google Maps Export
 
-- **Dark map tiles (`Map.jsx`)**: Uses Geoapify `dark-matter` tiles with rate-spaced queueing (`max 2` concurrent, `220ms` interval, `8s` timeout) when `VITE_GEOAPIFY_API_KEY` is configured, falling back automatically to dark-styled OpenStreetMap raster tiles (`osm-dark`) on tile errors or when unset.
+- **Dark map tiles (`Map.jsx`)**: Renders dark-styled OpenStreetMap raster tiles (`osm-dark`) directly with zero client-side API key exposure.
 - **Google Maps export (`mapsExport.js`)**: Generates `https://www.google.com/maps/dir/?api=1` URLs from exact ordered `lat,lng` coordinates in round-trip or one-way mode (subject to Google Maps's 9-waypoint URL limit).
 
 ---
@@ -146,10 +146,11 @@ The Node.js backend compiles `tsp.cpp` (`g++ -O3`) on `prestart` / `predev` / `p
 | `distEst:...` / `durEst:...` | Haversine fallback pair estimate | 1 hour (`3600s`) |
 | `ai:<start>:<lat>,<lng>:<r>:<max>:<cat>` | `POST /api/ai-autofill` verified places | 7 days (`604800s`) |
 | `itinerary:<sha1>` | `POST /api/itinerary` Gemini schedule | 24 hours (`86400s`) |
+| `ac:<sha1>` | `GET /api/geocode/autocomplete` results | 24 hours (`86400s`) |
 | `POST /api/optimize` limiter | Route optimization rate limit | 10 requests / 15 min |
 | `rl:ai:` (`aiLimiter`) | `/api/ai-plan`, `/api/ai-autofill`, `/api/itinerary` | 15 requests / 15 min |
 | `rl:shared:` (`GET /api/shared/:token`) | Public share link reads | 60 requests / 60 sec |
-| `rl:auth:` | Auth attempt limiter | 10 requests / 15 min |
+| `rl:geo:` (`geocodeLimiter`) | `GET /api/geocode/autocomplete` | 60 requests / 60 sec |
 
 ---
 
@@ -160,6 +161,7 @@ The Node.js backend compiles `tsp.cpp` (`g++ -O3`) on `prestart` / `predev` / `p
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | `GET` | `/api/health` | Public | Health check (`{ status: "ok" }`) |
+| `GET` | `/api/geocode/autocomplete` | Public (rate-limited) | Proxies Geoapify place search (`GEOAPIFY_API_KEY` stays server-side) |
 | `POST` | `/api/webhooks/clerk` | Svix signature | Upserts/deletes MongoDB `User` (`user.created/updated/deleted`) |
 | `POST` | `/api/optimize` | Public (rate-limited) | ORS matrix + C++ Held-Karp TSP + ORS GeoJSON polyline |
 | `POST` | `/api/ai-autofill` | Public (rate-limited) | Single-call nearby POI suggestions + Geoapify/Haversine filter |
@@ -232,7 +234,7 @@ cp frontend/.env.example frontend/.env
 ```
 
 - **`backend/.env`**: `GEMINI_API_KEY`, `GEOAPIFY_API_KEY`, `ORS_API_KEY`, `REDIS_URL`, `PORT` (`5000`), `MONGODB_URI`, `CLIENT_ORIGIN` (`http://localhost:5173`), `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET`, and optional `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`).
-- **`frontend/.env`**: `VITE_API_URL` (`http://localhost:5000`), `VITE_CLERK_PUBLISHABLE_KEY`, and optional `VITE_GEOAPIFY_API_KEY` (map falls back to dark-styled OSM tiles if omitted).
+- **`frontend/.env`**: `VITE_API_URL` (`http://localhost:5000`) and `VITE_CLERK_PUBLISHABLE_KEY`.
 
 ### Option A — Docker Compose
 

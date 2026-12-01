@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Search, MapPin, X } from 'lucide-react';
 import './SearchBar.css';
 
-const GEOAPIFY_KEY = import.meta.env.VITE_GEOAPIFY_API_KEY;
+const BASE_URL = import.meta.env.VITE_API_URL || '';
 
 function SuggestionItem({ suggestion, onSelect, isHighlighted }) {
   return (
@@ -43,40 +43,16 @@ const SearchBar = ({ onAdd, disabled }) => {
     const timer = setTimeout(async () => {
       setStatus('loading');
       try {
-        let parsed = [];
-        if (GEOAPIFY_KEY) {
-          const res = await fetch(
-            `https://api.geoapify.com/v1/geocode/autocomplete?text=${encodeURIComponent(value)}&limit=6&apiKey=${GEOAPIFY_KEY}`,
-            { signal: controller.signal }
-          );
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          parsed = (data.features || []).map((f) => ({
-            name: f.properties?.name || f.properties?.formatted?.split(',')[0] || 'Unknown',
-            subtitle: f.properties?.formatted || '',
-            lat: Number(f.properties?.lat),
-            lng: Number(f.properties?.lon),
-          }));
-        } else {
-          // Fallback to OpenStreetMap Nominatim when VITE_GEOAPIFY_API_KEY is not configured.
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(value)}&limit=6`,
-            { signal: controller.signal }
-          );
-          const data = await res.json().catch(() => []);
-          if (!res.ok || !Array.isArray(data)) throw new Error(`HTTP ${res.status}`);
-          parsed = data.map((item) => {
-            const parts = String(item.display_name || '').split(',').map((s) => s.trim());
-            return {
-              name: item.name || parts[0] || 'Unknown',
-              subtitle: item.display_name || '',
-              lat: Number(item.lat),
-              lng: Number(item.lon),
-            };
-          });
-        }
+        const res = await fetch(
+          `${BASE_URL}/api/geocode/autocomplete?text=${encodeURIComponent(value)}`,
+          { signal: controller.signal }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
-        const valid = parsed.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+        const valid = (Array.isArray(data.results) ? data.results : []).filter(
+          (p) => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))
+        );
         setSuggestions(valid);
         setStatus(valid.length ? 'ok' : 'empty');
         setHighlightedIdx(-1);
