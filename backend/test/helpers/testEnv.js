@@ -42,7 +42,6 @@ async function start() {
   process.env.CLERK_SECRET_KEY = 'sk_test_mock_secret';
   process.env.CLERK_WEBHOOK_SECRET = TEST_CLERK_WEBHOOK_SECRET;
   process.env.GEMINI_API_KEY = 'test-gemini-key';
-  process.env.SEED_DEMO_USER = 'false';
   process.env.NODE_ENV = 'test';
 
   await mongoose.connect(process.env.MONGODB_URI);

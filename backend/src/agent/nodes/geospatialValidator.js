@@ -10,7 +10,7 @@
  */
 
 const { geocodePlace } = require('../../services/geocode.service');
-const { haversineDistance, norm } = require('../../utils/geo');
+const { haversineDistance } = require('../../utils/geo');
 
 async function geospatialValidator(state) {
   const {

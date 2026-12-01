@@ -47,7 +47,7 @@ exports.handleClerkWebhook = async (req, res) => {
       await User.findOneAndUpdate(
         { clerkUserId },
         { clerkUserId, email, name },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
       );
     }
 

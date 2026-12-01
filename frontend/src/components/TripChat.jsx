@@ -13,6 +13,7 @@ import {
   Link2Off,
   Lock,
   RefreshCw,
+  ShieldAlert,
 } from 'lucide-react';
 import { useAuth } from '@clerk/react';
 import Modal from './Modal';
@@ -228,6 +229,13 @@ function TripChatInner({
 
           {chat.canConnect && (
             <>
+              {!isBlocked && (
+                <div className="trip-chat-notice" role="note">
+                  <ShieldAlert size={13} strokeWidth={1.8} aria-hidden="true" />
+                  <span>Messages aren&apos;t end-to-end encrypted. Don&apos;t share sensitive info.</span>
+                </div>
+              )}
+
               {showMembers && !isBlocked && (
                 <div className="trip-chat-members">
                   <div className="trip-chat-members-head">

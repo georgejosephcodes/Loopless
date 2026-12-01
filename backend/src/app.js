@@ -1,6 +1,5 @@
 const express = require('express');
 const cors = require('cors');
-const cookieParser = require('cookie-parser');
 
 const { CLIENT_ORIGINS, IS_PROD } = require('./config/env');
 
@@ -27,7 +26,6 @@ app.use(
     credentials: true,
   })
 );
-app.use(cookieParser());
 
 // Webhook must be mounted BEFORE express.json() — needs raw body for svix verification
 app.use('/api/webhooks', webhookRoutes);

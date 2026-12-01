@@ -370,6 +370,24 @@
   border-color: var(--accent-border);
 }
 
+.trip-chat-notice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--subtle);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+  flex-shrink: 0;
+}
+
+.trip-chat-notice svg {
+  color: var(--amber-ink);
+  flex-shrink: 0;
+}
+
 .trip-chat-composer {
   display: flex;
   align-items: center;

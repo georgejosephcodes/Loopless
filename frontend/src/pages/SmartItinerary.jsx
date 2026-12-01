@@ -48,7 +48,7 @@ const SmartItinerary = ({ onTripSaved }) => {
     const tripId = state?.tripId;
     const locs = Array.isArray(state?.locations) ? state.locations : [];
     const itin = Array.isArray(state?.itinerary) ? state.itinerary : [];
-    if (!tripId || !locs.length || !itin.length) return;
+    if (!state?.shouldAutoSave || !tripId || !locs.length || !itin.length) return;
     api
       .put(`/api/trips/${tripId}`, {
         snapshot: {

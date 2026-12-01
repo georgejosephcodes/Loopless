@@ -50,6 +50,20 @@ test('rejects fewer than 2 locations', async () => {
   assert.equal(res.status, 400);
 });
 
+test('rejects non-array, > 16 locations, and invalid coordinates', async () => {
+  const nonArray = await request(app).post('/api/optimize').send({ locations: 'ab' });
+  assert.equal(nonArray.status, 400);
+
+  const tooMany = Array.from({ length: 17 }, (_, i) => ({ name: `S${i}`, lat: 10 + i * 0.01, lng: 76 }));
+  const overCap = await request(app).post('/api/optimize').send({ locations: tooMany });
+  assert.equal(overCap.status, 400);
+
+  const badCoords = await request(app).post('/api/optimize').send({
+    locations: [{ name: 'A', lat: 999, lng: 76 }, { name: 'B', lat: 10, lng: 76 }],
+  });
+  assert.equal(badCoords.status, 400);
+});
+
 test('one-way mode requires distinct start and end stops', async () => {
   testEnv.setOrsMock({ getORSMatrices: async () => mockMatrices() });
   const res = await request(app)

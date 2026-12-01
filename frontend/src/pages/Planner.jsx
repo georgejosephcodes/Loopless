@@ -196,6 +196,7 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
           tripId: activeTrip?.id ?? null,
           title: activeTrip?.title ?? null,
           isShared: Boolean(activeTrip?.isShared),
+          shouldAutoSave: true,
         },
       });
     } catch (err) {
@@ -402,6 +403,7 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
           tripId: activeTrip?.id ?? null,
           title: activeTrip?.title ?? null,
           isShared: Boolean(activeTrip?.isShared),
+          shouldAutoSave: true,
         },
       });
       return;

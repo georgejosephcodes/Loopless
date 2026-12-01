@@ -12,7 +12,8 @@ export function useTripChat({ tripId, shareToken, isOpen, onTripUpdated, onShare
   const { isLoaded, isSignedIn, getToken } = useAuth();
   const canConnect = Boolean(isLoaded && isSignedIn && (tripId || shareToken));
 
-  const [status, setStatus] = useState(() => (canConnect ? 'connecting' : 'idle'));
+  const [status, setStatus] = useState('idle');
+  const effectiveStatus = canConnect && status === 'idle' ? 'connecting' : status;
   const [role, setRole] = useState(null);
   const [selfUserId, setSelfUserId] = useState(null);
   const [activeTripId, setActiveTripId] = useState(tripId || null);
@@ -33,8 +34,8 @@ export function useTripChat({ tripId, shareToken, isOpen, onTripUpdated, onShare
   }, [isOpen]);
 
   useEffect(() => {
-    statusRef.current = status;
-  }, [status]);
+    statusRef.current = effectiveStatus;
+  }, [effectiveStatus]);
 
   useEffect(() => {
     selfUserIdRef.current = selfUserId;
@@ -126,12 +127,14 @@ export function useTripChat({ tripId, shareToken, isOpen, onTripUpdated, onShare
       setStatus('kicked');
       setParticipants([]);
       setError(data?.message || 'You were removed from this room by the admin.');
+      socket.disconnect();
     });
 
     socket.on('room-banned', (data) => {
       setStatus('banned');
       setParticipants([]);
       setError(data?.message || 'You have been banned from this trip chat room.');
+      socket.disconnect();
     });
 
     socket.on('room-error', (data) => {
@@ -140,6 +143,7 @@ export function useTripChat({ tripId, shareToken, isOpen, onTripUpdated, onShare
       if (code === 'BANNED') {
         setStatus('banned');
         setParticipants([]);
+        socket.disconnect();
       } else if (code === 'NOT_FOUND' || code === 'FORBIDDEN') {
         setStatus('error');
       }
@@ -154,6 +158,7 @@ export function useTripChat({ tripId, shareToken, isOpen, onTripUpdated, onShare
       setStatus('revoked');
       setParticipants([]);
       setError('Sharing was turned off by the trip owner.');
+      socket.disconnect();
       callbacksRef.current.onShareRevoked?.(payload);
     });
 
@@ -224,7 +229,7 @@ export function useTripChat({ tripId, shareToken, isOpen, onTripUpdated, onShare
 
   return {
     canConnect,
-    status,
+    status: effectiveStatus,
     role,
     selfUserId,
     activeTripId,

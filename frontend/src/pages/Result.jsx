@@ -83,7 +83,7 @@ const Result = ({ onRestoreStops, onTripSaved }) => {
     const tripId = state?.tripId;
     const locs = Array.isArray(state?.locations) ? state.locations : [];
     const mat = Array.isArray(state?.matrix) ? state.matrix : [];
-    if (!tripId || !locs.length || !mat.length) return;
+    if (!state?.shouldAutoSave || !tripId || !locs.length || !mat.length) return;
     authApi
       .put(`/api/trips/${tripId}`, {
         snapshot: {
@@ -211,6 +211,7 @@ const Result = ({ onRestoreStops, onTripSaved }) => {
           tripId: saved.id,
           title: saved.title,
           isShared: saved.isShared,
+          shouldAutoSave: true,
         },
       });
     } catch (err) {

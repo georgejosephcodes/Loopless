@@ -8,7 +8,7 @@ Loopless combines natural-language destination discovery, deterministic GPS vali
 
 ## Key Capabilities
 
-- **Route Studio (`/plan`)**: Interactive map workspace with Geoapify place search, browser GPS + radius HUD, drag-and-drop stop reordering (`@dnd-kit`), round-trip or fixed-endpoint one-way modes, and live draft syncing for saved trips.
+- **Route Studio (`/plan`)**: Interactive map workspace with Geoapify place search, browser GPS + radius HUD, drag-and-drop and button stop reordering, round-trip or fixed-endpoint one-way modes, and live draft syncing for saved trips.
 - **6-Node Agentic Planner (`POST /api/ai-plan`)**: Real `@langchain/langgraph` `StateGraph` (`Annotation.Root` + conditional retry edges) backed by `@langchain/google-genai` with live Server-Sent Events (SSE) streaming, `"near me"` GPS anchoring, C++ TSP optimization, and precomputed road polyline geometry.
 - **AI Nearby Autofill (`POST /api/ai-autofill`)**: Single-call category discovery around an anchor stop with Geoapify validation and Haversine radius filtering.
 - **Exact C++ Held-Karp TSP Solver (`backend/src/solver/tsp.cpp`)**: Compiled native binary (`g++ -O3`) solving exact shortest round-trip cycles and fixed-endpoint one-way paths over real OpenRouteService road distances ($n \le 16$).
@@ -231,7 +231,7 @@ cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env
 ```
 
-- **`backend/.env`**: `GEMINI_API_KEY`, `GEOAPIFY_API_KEY`, `ORS_API_KEY`, `REDIS_URL`, `PORT` (`5000`), `MONGODB_URI`, `CLIENT_ORIGIN` (`http://localhost:5173`), `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET`, optional `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`) and `SEED_DEMO_USER`.
+- **`backend/.env`**: `GEMINI_API_KEY`, `GEOAPIFY_API_KEY`, `ORS_API_KEY`, `REDIS_URL`, `PORT` (`5000`), `MONGODB_URI`, `CLIENT_ORIGIN` (`http://localhost:5173`), `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET`, and optional `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`).
 - **`frontend/.env`**: `VITE_API_URL` (`http://localhost:5000`), `VITE_CLERK_PUBLISHABLE_KEY`, and optional `VITE_GEOAPIFY_API_KEY` (map falls back to dark-styled OSM tiles if omitted).
 
 ### Option A — Docker Compose

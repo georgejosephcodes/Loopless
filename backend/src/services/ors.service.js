@@ -1,7 +1,7 @@
 const axios = require('axios');
 const { ORS_API_KEY } = require('../config/env');
 const { norm, haversineDistance } = require('../utils/geo');
-const { getCache, setCache } = require('./cache.service');
+const { mGetCache, setCache } = require('./cache.service');
 
 // ORS occasionally can't resolve a driving route between two points (no
 // continuous road link, API hiccup, etc). Rather than faking a ~10,000km
@@ -30,45 +30,36 @@ async function getORSMatrices(locations) {
   const estimatedMatrix = Array.from({ length: n }, () => Array(n).fill(false));
   let allCached = true;
 
+  const pairs = [];
   for (let i = 0; i < n; i++) {
+    distanceMatrix[i][i] = 0;
+    durationMatrix[i][i] = 0;
     for (let j = 0; j < n; j++) {
-      if (i === j) {
-        distanceMatrix[i][j] = 0;
-        durationMatrix[i][j] = 0;
-        continue;
-      }
-
-      const distKey = `dist:${norm(locations[i].lat)},${norm(locations[i].lng)}:${norm(locations[j].lat)},${norm(locations[j].lng)}`;
-      const durKey = `dur:${norm(locations[i].lat)},${norm(locations[i].lng)}:${norm(locations[j].lat)},${norm(locations[j].lng)}`;
-
-      const [cachedDist, cachedDur] = await Promise.all([
-        getCache(distKey),
-        getCache(durKey),
-      ]);
-
-      if (cachedDist != null && cachedDur != null) {
-        distanceMatrix[i][j] = parseInt(cachedDist);
-        durationMatrix[i][j] = parseInt(cachedDur);
-        continue;
-      }
-
-      const distEstKey = `distEst:${norm(locations[i].lat)},${norm(locations[i].lng)}:${norm(locations[j].lat)},${norm(locations[j].lng)}`;
-      const durEstKey = `durEst:${norm(locations[i].lat)},${norm(locations[i].lng)}:${norm(locations[j].lat)},${norm(locations[j].lng)}`;
-
-      const [cachedDistEst, cachedDurEst] = await Promise.all([
-        getCache(distEstKey),
-        getCache(durEstKey),
-      ]);
-
-      if (cachedDistEst != null && cachedDurEst != null) {
-        distanceMatrix[i][j] = parseInt(cachedDistEst);
-        durationMatrix[i][j] = parseInt(cachedDurEst);
-        estimatedMatrix[i][j] = true;
-      } else {
-        allCached = false;
-      }
+      if (i === j) continue;
+      const coords = `${norm(locations[i].lat)},${norm(locations[i].lng)}:${norm(locations[j].lat)},${norm(locations[j].lng)}`;
+      pairs.push({ i, j, coords });
     }
   }
+
+  const [dists, durs, estDists, estDurs] = await Promise.all([
+    mGetCache(pairs.map((p) => `dist:${p.coords}`)),
+    mGetCache(pairs.map((p) => `dur:${p.coords}`)),
+    mGetCache(pairs.map((p) => `distEst:${p.coords}`)),
+    mGetCache(pairs.map((p) => `durEst:${p.coords}`)),
+  ]);
+
+  pairs.forEach(({ i, j }, k) => {
+    if (dists[k] != null && durs[k] != null) {
+      distanceMatrix[i][j] = parseInt(dists[k], 10);
+      durationMatrix[i][j] = parseInt(durs[k], 10);
+    } else if (estDists[k] != null && estDurs[k] != null) {
+      distanceMatrix[i][j] = parseInt(estDists[k], 10);
+      durationMatrix[i][j] = parseInt(estDurs[k], 10);
+      estimatedMatrix[i][j] = true;
+    } else {
+      allCached = false;
+    }
+  });
 
   if (allCached) return { distanceMatrix, durationMatrix, estimatedMatrix };
 
@@ -93,34 +84,31 @@ async function getORSMatrices(locations) {
 
     const distances = res.data.distances;
     const durations = res.data.durations;
+    const cacheWrites = [];
 
-    for (let i = 0; i < n; i++) {
-      for (let j = 0; j < n; j++) {
-        if (i === j) continue;
+    for (const { i, j, coords } of pairs) {
+      let distVal = distances?.[i]?.[j] != null ? Math.round(distances[i][j]) : null;
+      let durVal = durations?.[i]?.[j] != null ? Math.round(durations[i][j]) : null;
+      const isEstimated = distVal == null || durVal == null;
 
-        let distVal = distances?.[i]?.[j] != null ? Math.round(distances[i][j]) : null;
-        let durVal = durations?.[i]?.[j] != null ? Math.round(durations[i][j]) : null;
-        const isEstimated = distVal == null || durVal == null;
-
-        if (isEstimated) {
-          const estimate = estimateDistanceAndDuration(locations[i], locations[j]);
-          distVal = estimate.distanceM;
-          durVal = estimate.durationS;
-        }
-
-        distanceMatrix[i][j] = distVal;
-        durationMatrix[i][j] = durVal;
-        estimatedMatrix[i][j] = isEstimated;
-
-        const prefix = isEstimated ? 'distEst' : 'dist';
-        const durPrefix = isEstimated ? 'durEst' : 'dur';
-        const ttl = isEstimated ? ESTIMATED_CACHE_TTL : 2592000;
-        const distKey = `${prefix}:${norm(locations[i].lat)},${norm(locations[i].lng)}:${norm(locations[j].lat)},${norm(locations[j].lng)}`;
-        const durKey = `${durPrefix}:${norm(locations[i].lat)},${norm(locations[i].lng)}:${norm(locations[j].lat)},${norm(locations[j].lng)}`;
-        await setCache(distKey, ttl, distVal.toString());
-        await setCache(durKey, ttl, durVal.toString());
+      if (isEstimated) {
+        const estimate = estimateDistanceAndDuration(locations[i], locations[j]);
+        distVal = estimate.distanceM;
+        durVal = estimate.durationS;
       }
+
+      distanceMatrix[i][j] = distVal;
+      durationMatrix[i][j] = durVal;
+      estimatedMatrix[i][j] = isEstimated;
+
+      const prefix = isEstimated ? 'distEst' : 'dist';
+      const durPrefix = isEstimated ? 'durEst' : 'dur';
+      const ttl = isEstimated ? ESTIMATED_CACHE_TTL : 2592000;
+      cacheWrites.push(setCache(`${prefix}:${coords}`, ttl, distVal.toString()));
+      cacheWrites.push(setCache(`${durPrefix}:${coords}`, ttl, durVal.toString()));
     }
+
+    await Promise.all(cacheWrites);
 
     return { distanceMatrix, durationMatrix, estimatedMatrix };
 
