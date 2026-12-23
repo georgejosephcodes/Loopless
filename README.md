@@ -31,6 +31,7 @@ flowchart TB
         Itinerary["Smart Itinerary (/itinerary)"]
         Trips["My Trips (/trips)"]
         Shared["Shared Trip (/shared/:token)"]
+        Docs["System + Engineering (/system, /engineering)"]
         Chat["TripChat Drawer (Socket.io Client)"]
     end
 
@@ -207,9 +208,11 @@ Loopless/
         ├── App.jsx                 # ClerkProvider, routes, SSO callback
         ├── hooks/useTripChat.js    # Socket.io chat + live route sync hook
         ├── lib/                    # api.js, aiPlanStream.js, authRedirect.js
-        ├── pages/                  # Landing, Planner, Result, SmartItinerary, MyTrips, SharedTrip
+        ├── pages/                  # Landing, Planner, Result, SmartItinerary, MyTrips, SharedTrip,
+        │                           # System, Engineering
         ├── components/             # AppBar, Map, BucketList, RouteStops, ItineraryView,
-        │                           # SearchBar, TripChat, SaveShareButtons, WorkspaceDock, modals/*
+        │                           # SearchBar, TripChat, SaveShareButtons, WorkspaceDock, SiteNav,
+        │                           # SiteFooter, DocsPage, modals/*
         ├── styles/                 # tokens.css, base.css, layout.css, components.css
         └── utils/                  # mapsExport.js, route.js, timeOptions.js
 ```

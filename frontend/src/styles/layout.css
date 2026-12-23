@@ -137,6 +137,41 @@
   }
 }
 
+@media (max-width: 860px) {
+  .nav-link-wide {
+    display: none;
+  }
+}
+
+/* ── Site Footer (public pages) ────────────────────────────────────────── */
+.site-footer {
+  padding: 24px 0 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.site-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.site-footer-links a {
+  text-decoration: none;
+  color: var(--text-secondary);
+}
+
+.site-footer-links a:hover {
+  color: var(--hover-accent-ink);
+}
+
 /* ── Map-First Spatial Workspace ───────────────────────────────────────── */
 .workspace {
   position: relative;

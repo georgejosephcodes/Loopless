@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Compass, Route, CalendarClock, MapPin } from 'lucide-react';
-import { useAuth } from '@clerk/react';
 import AppBar from '../components/AppBar';
 import Logo from '../components/Logo';
+import SiteNav from '../components/SiteNav';
+import SiteFooter from '../components/SiteFooter';
 import './Landing.css';
 
 const QUICK_PROMPTS = [
@@ -500,7 +501,6 @@ function RouteWasteSimulator() {
 const Landing = () => {
   const [tripNote, setTripNote] = useState('');
   const navigate = useNavigate();
-  const { isSignedIn } = useAuth();
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -539,11 +539,7 @@ const Landing = () => {
           <>
             <Logo to="/" />
             <span className="nav-divider" aria-hidden="true" />
-            <nav className="appbar-nav" aria-label="Primary">
-              <Link to="/" className="nav-link is-active">Home</Link>
-              <Link to="/plan" className="nav-link">Studio</Link>
-              {isSignedIn && <Link to="/trips" className="nav-link">My trips</Link>}
-            </nav>
+            <SiteNav />
           </>
         )}
         right={(
@@ -775,14 +771,7 @@ const Landing = () => {
               </button>
             </section>
 
-            <footer className="landing-footer">
-              <Logo to="/" />
-              <nav className="landing-footer-links" aria-label="Footer">
-                <Link to="/plan">Studio</Link>
-                {isSignedIn && <Link to="/trips">My trips</Link>}
-                {!isSignedIn && <Link to="/sign-in">Sign in</Link>}
-              </nav>
-            </footer>
+            <SiteFooter />
           </div>
         </div>
       </div>

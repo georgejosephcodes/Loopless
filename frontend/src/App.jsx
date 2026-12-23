@@ -15,6 +15,8 @@ import Result from './pages/Result';
 import SmartItinerary from './pages/SmartItinerary';
 import MyTrips from './pages/MyTrips';
 import SharedTrip from './pages/SharedTrip';
+import System from './pages/System';
+import Engineering from './pages/Engineering';
 import ProtectedRoute from './components/ProtectedRoute';
 import Splash from './components/Splash';
 import AppBar from './components/AppBar';
@@ -262,6 +264,8 @@ function AppRoutes({ bucketList, setBucketList, activeTrip, setActiveTrip }) {
 
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/system" element={<System />} />
+        <Route path="/engineering" element={<Engineering />} />
 
         <Route
           path="/sign-in/*"

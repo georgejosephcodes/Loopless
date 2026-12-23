@@ -958,7 +958,7 @@
   color: var(--muted);
 }
 
-/* ── Bottom CTA Band & Footer ──────────────────────────────────────────── */
+/* ── Bottom CTA Band ───────────────────────────────────────────────────── */
 .landing-cta-band {
   margin-top: 72px;
   display: flex;
@@ -981,33 +981,6 @@
   margin-top: 4px;
   font-size: 14px;
   color: var(--muted);
-}
-
-.landing-footer {
-  padding: 24px 0 12px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.landing-footer-links {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-
-.landing-footer-links a {
-  text-decoration: none;
-  color: var(--text-secondary);
-}
-
-.landing-footer-links a:hover {
-  color: var(--hover-accent-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
