@@ -1,10 +1,13 @@
 const { timeStringToMinutes } = require('../utils/time');
-const { scheduleItineraryWithGemini, GeminiItineraryError } = require('../services/geminiItinerary.service');
+const { buildSchedule, ScheduleError } = require('../services/schedule.service');
+
+const MAX_STOPS = 16;
+const MAX_NAME_LENGTH = 200;
 
 /**
  * 10. SMART ITINERARY ENDPOINT
  */
-async function itinerary(req, res) {
+function itinerary(req, res) {
   const {
     optimizedRoute,
     durationMatrix,
@@ -13,12 +16,17 @@ async function itinerary(req, res) {
     endTime = '18:00',
     stayMinutes = 60,
     stayMinutesByStop,
-    mode,
   } = req.body;
 
   if (!Array.isArray(optimizedRoute) || optimizedRoute.length === 0) {
     return res.status(400).json({
       error: 'An optimized route with at least one stop is required.',
+    });
+  }
+
+  if (optimizedRoute.length > MAX_STOPS || !optimizedRoute.every((stop) => stop && typeof stop === 'object')) {
+    return res.status(400).json({
+      error: `The route must have 1-${MAX_STOPS} valid stops.`,
     });
   }
 
@@ -65,23 +73,22 @@ async function itinerary(req, res) {
   }
 
   try {
-    const result = await scheduleItineraryWithGemini({
-      optimizedRoute,
+    const result = buildSchedule({
+      optimizedRoute: optimizedRoute.map(({ name, originalIdx }) => ({
+        name: String(name ?? 'Stop').slice(0, MAX_NAME_LENGTH),
+        originalIdx,
+      })),
       durationMatrix,
       estimatedMatrix,
       startMinutes,
       endMinutes,
       stayMinutes: stay,
       stayMinutesByStop: perStopStay,
-      mode: mode === 'oneway' ? 'oneway' : 'roundtrip',
     });
 
     res.json({ itinerary: result });
   } catch (err) {
-    if (err instanceof GeminiItineraryError) {
-      console.error('Gemini itinerary generation failed:', err.message);
-      return res.status(503).json({ error: 'busy' });
-    }
+    if (err instanceof ScheduleError) return res.status(400).json({ error: err.message });
     console.error('Itinerary generation failed:', err.message);
     res.status(500).json({ error: 'Could not generate itinerary.' });
   }

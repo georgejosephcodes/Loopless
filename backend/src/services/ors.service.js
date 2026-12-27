@@ -1,6 +1,7 @@
 const axios = require('axios');
 const { ORS_API_KEY } = require('../config/env');
 const { norm, haversineDistance } = require('../utils/geo');
+const { withRetry } = require('../utils/retry');
 const { mGetCache, setCache } = require('./cache.service');
 
 // ORS occasionally can't resolve a driving route between two points (no
@@ -16,6 +17,18 @@ function estimateDistanceAndDuration(a, b) {
   const distanceM = Math.round(distanceKm * 1000 * ROAD_DISTANCE_CORRECTION_FACTOR);
   const durationS = Math.round((distanceM / 1000) / ASSUMED_AVG_SPEED_KMH * 3600);
   return { distanceM, durationS };
+}
+
+/** Full set of straight-line estimates, for when ORS gives no data at all. */
+function buildEstimatedMatrices(stops) {
+  const estimates = stops.map((a, i) => stops.map((b, j) => (
+    i === j ? { distanceM: 0, durationS: 0 } : estimateDistanceAndDuration(a, b)
+  )));
+  return {
+    distanceMatrix: estimates.map((row) => row.map((e) => e.distanceM)),
+    durationMatrix: estimates.map((row) => row.map((e) => e.durationS)),
+    estimatedMatrix: estimates.map((row, i) => row.map((_, j) => i !== j)),
+  };
 }
 
 /**
@@ -66,7 +79,7 @@ async function getORSMatrices(locations) {
   try {
     const orsLocations = locations.map(loc => [loc.lng, loc.lat]);
 
-    const res = await axios.post(
+    const res = await withRetry(() => axios.post(
       'https://api.heigit.org/openrouteservice/v2/matrix/driving-car',
       {
         locations: orsLocations,
@@ -80,7 +93,7 @@ async function getORSMatrices(locations) {
         },
         timeout: 12000
       }
-    );
+    ));
 
     const distances = res.data.distances;
     const durations = res.data.durations;
@@ -167,7 +180,11 @@ async function getORSRouteGeometry(orderedLocations) {
   try {
     return await fetchORSSegmentGeometry(orderedLocations);
   } catch (e) {
-    console.warn("ORS full directions failed, retrying leg-by-leg:", e.response?.data || e.message);
+    console.warn("ORS full directions failed:", e.response?.data || e.message);
+    // Single legs only help when ORS rejected the route. In an outage each leg would wait for its own timeout.
+    if (![400, 404, 413].includes(e.response?.status)) {
+      return orderedLocations.map((loc) => ({ lat: Number(loc.lat), lng: Number(loc.lng) }));
+    }
   }
 
   const combined = [];
@@ -194,4 +211,4 @@ async function getORSRouteGeometry(orderedLocations) {
   return combined;
 }
 
-module.exports = { getORSMatrices, getORSRouteGeometry, estimateDistanceAndDuration };
+module.exports = { getORSMatrices, getORSRouteGeometry, buildEstimatedMatrices };

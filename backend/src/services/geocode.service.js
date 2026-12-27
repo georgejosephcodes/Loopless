@@ -1,44 +1,51 @@
 const axios = require('axios');
-const { GEOAPIFY_API_KEY } = require('../config/env');
 const { sha1Hex } = require('../utils/hashing');
+const { withRetry } = require('../utils/retry');
 const { getCache, setCache } = require('./cache.service');
 
 const AUTOCOMPLETE_TTL_SECONDS = 86400;
 
+// Photon: free OpenStreetMap search without an API key.
+// shortcut: public server has fair-use limits and no uptime guarantee, self-host Photon for real traffic
+async function searchPhoton(text, limit) {
+  const res = await withRetry(() => axios.get(
+    `https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=${limit}&countrycode=IN`,
+    { timeout: 8000 }
+  ));
+  return (res.data?.features || []).map(({ properties: p = {}, geometry }) => {
+    const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+    const name = p.name || street || p.city || 'Unknown';
+    const parts = [name, street, p.district, p.city, p.state, p.country].filter(Boolean);
+    return {
+      name,
+      formatted: [...new Set(parts)].join(', '),
+      lat: Number(geometry?.coordinates?.[1]),
+      lng: Number(geometry?.coordinates?.[0]),
+    };
+  }).filter((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng));
+}
+
 /**
- * Shared Geoapify geocoding helper. Returns { lat, lng, formatted } or null
+ * Shared geocoding helper, limited to India. Returns { lat, lng, formatted } or null
  * if the place could not be resolved. Reused by AI Autofill and AI Plan.
  */
 async function geocodePlace(placeName) {
   try {
-    const geoRes = await axios.get(
-      `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(
-        placeName
-      )}&limit=1&apiKey=${GEOAPIFY_API_KEY}`,
-      { timeout: 8000 }
-    );
-
-    const feature = geoRes.data.features?.[0];
-    if (!feature) return null;
-
-    return {
-      lat: feature.properties.lat,
-      lng: feature.properties.lon,
-      formatted: feature.properties.formatted || placeName,
-    };
+    const [place] = await searchPhoton(placeName, 1);
+    if (!place) return null;
+    return { lat: place.lat, lng: place.lng, formatted: place.formatted };
   } catch (geoErr) {
-    console.error(`Geoapify failed for ${placeName}:`, geoErr.message);
+    console.error(`Photon failed for ${placeName}:`, geoErr.message);
     return null;
   }
 }
 
 /**
- * Proxies place autocomplete through the backend so GEOAPIFY_API_KEY stays off the client.
- * Falls back to OpenStreetMap Nominatim when GEOAPIFY_API_KEY is unset.
+ * India-only place autocomplete, cached in Redis to limit calls to Photon.
  */
 async function autocompletePlaces(text) {
   const q = String(text || '').trim();
-  const cacheKey = `ac:${sha1Hex(q.toLowerCase())}`;
+  const cacheKey = `ac:in:${sha1Hex(q.toLowerCase())}`;
 
   try {
     const cached = await getCache(cacheKey);
@@ -47,35 +54,8 @@ async function autocompletePlaces(text) {
     console.error('Autocomplete cache read failed:', err.message);
   }
 
-  let parsed = [];
-  if (GEOAPIFY_API_KEY) {
-    const res = await axios.get(
-      `https://api.geoapify.com/v1/geocode/autocomplete?text=${encodeURIComponent(q)}&limit=6&apiKey=${GEOAPIFY_API_KEY}`,
-      { timeout: 8000 }
-    );
-    parsed = (res.data?.features || []).map((f) => ({
-      name: f.properties?.name || f.properties?.formatted?.split(',')[0] || 'Unknown',
-      subtitle: f.properties?.formatted || '',
-      lat: Number(f.properties?.lat),
-      lng: Number(f.properties?.lon),
-    }));
-  } else {
-    const res = await axios.get(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&limit=6`,
-      { headers: { 'User-Agent': 'Loopless/1.0' }, timeout: 8000 }
-    );
-    parsed = (Array.isArray(res.data) ? res.data : []).map((item) => {
-      const parts = String(item.display_name || '').split(',').map((s) => s.trim());
-      return {
-        name: item.name || parts[0] || 'Unknown',
-        subtitle: item.display_name || '',
-        lat: Number(item.lat),
-        lng: Number(item.lon),
-      };
-    });
-  }
-
-  const results = parsed.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+  const places = await searchPhoton(q, 6);
+  const results = places.map(({ name, formatted, lat, lng }) => ({ name, subtitle: formatted, lat, lng }));
 
   try {
     await setCache(cacheKey, AUTOCOMPLETE_TTL_SECONDS, JSON.stringify(results));

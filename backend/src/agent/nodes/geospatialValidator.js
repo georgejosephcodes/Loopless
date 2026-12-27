@@ -3,7 +3,7 @@
  * Input:  state.candidates, state.intent, state.validStops (accumulates across retries)
  * Output: state.validStops (appended), state.rejectedNames (fed back to Node 2 on retry)
  *
- * - Geocodes each candidate via Geoapify
+ * - Geocodes each candidate via Photon
  * - Filters by Haversine radius
  * - Deduplicates by coordinate
  * - Returns split of valid / rejected for the conditional edge
@@ -33,11 +33,10 @@ async function geospatialValidator(state) {
     ? { lat: Number(state.userLocation.lat), lng: Number(state.userLocation.lng) }
     : (anchorQuery ? await geocodePlace(anchorQuery) : null);
   if (!anchor) {
-    throw new Error(
-      anchorQuery
-        ? `Geospatial validator: could not geocode anchor "${anchorQuery}"`
-        : 'Enable location access or include a city name in your trip description.'
-    );
+    const message = anchorQuery
+      ? `Could not find "${anchorQuery}" on the map. Try a nearby city or landmark in India.`
+      : 'Enable location access or include a city name in your trip description.';
+    throw Object.assign(new Error(message), { expose: true });
   }
 
   const usedCoords = new Set(
