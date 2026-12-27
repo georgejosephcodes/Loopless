@@ -20,9 +20,10 @@ const CLIENT_ORIGINS = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
   .filter((o) => o && o !== '*');
 if (!CLIENT_ORIGINS.length) CLIENT_ORIGINS.push('http://localhost:5173');
 
+const IS_PROD = process.env.NODE_ENV === 'production';
+
 module.exports = {
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
-  GEOAPIFY_API_KEY: process.env.GEOAPIFY_API_KEY,
   ORS_API_KEY: process.env.ORS_API_KEY,
   REDIS_URL: process.env.REDIS_URL,
   PORT: process.env.PORT || 5000,
@@ -31,5 +32,7 @@ module.exports = {
   CLERK_WEBHOOK_SECRET: process.env.CLERK_WEBHOOK_SECRET,
   CLIENT_ORIGIN: CLIENT_ORIGINS[0],
   CLIENT_ORIGINS,
-  IS_PROD: process.env.NODE_ENV === 'production',
+  IS_PROD,
+  // Proxies between the internet and this server. Rate limits need it to see each visitor's IP.
+  TRUST_PROXY_HOPS: Number(process.env.TRUST_PROXY_HOPS ?? (IS_PROD ? 1 : 0)),
 };

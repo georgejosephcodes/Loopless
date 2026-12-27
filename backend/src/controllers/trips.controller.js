@@ -55,7 +55,7 @@ exports.create = async (req, res) => {
 };
 
 exports.list = async (req, res) => {
-  const trips = await Trip.find({ owner: req.userId }, LIST_FIELDS).sort({ updatedAt: -1 }).limit(200);
+  const trips = await Trip.find({ owner: req.userId }, LIST_FIELDS).sort({ updatedAt: -1 }).limit(200).lean();
   res.json({ trips: trips.map(summary) });
 };
 
@@ -118,12 +118,21 @@ exports.remove = async (req, res) => {
 };
 
 exports.enableShare = async (req, res) => {
-  const trip = await findOwned(req);
+  if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
+  const owned = { _id: req.params.id, owner: req.userId };
+
+  // Two requests at once must return the same link, so only a trip without a token gets one.
+  await Trip.updateOne(
+    { ...owned, shareToken: null },
+    { $set: { shareToken: crypto.randomBytes(16).toString('base64url') } }
+  );
+  const trip = await Trip.findOneAndUpdate(
+    owned,
+    { $set: { isShared: true } },
+    { returnDocument: 'after', projection: 'shareToken' }
+  );
   if (!trip) return notFound(res);
 
-  if (!trip.shareToken) trip.shareToken = crypto.randomBytes(16).toString('base64url');
-  trip.isShared = true;
-  await trip.save();
   res.json({ shareToken: trip.shareToken, url: shareUrl(trip.shareToken) });
 };
 

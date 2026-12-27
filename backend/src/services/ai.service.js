@@ -1,5 +1,6 @@
 const llm = require('../config/llm');
-const { extractLlmText, invokeLlm } = require('../utils/llm');
+const { extractLlmText, parseLlmJson, invokeLlm } = require('../utils/llm');
+const { promptData, PROMPT_DATA_RULE, cleanNames } = require('../utils/promptData');
 const CATEGORY_MAP = require('../constants/categories');
 const { norm, haversineDistance } = require('../utils/geo');
 const { geocodePlace } = require('./geocode.service');
@@ -10,7 +11,7 @@ const { getCache, setCache } = require('./cache.service');
  */
 async function getAIAutofillPlaces({ startPlace, lat, lng, radiusKm, maxStops, category }) {
   try {
-    // Distance checker (km)
+    if (!Object.hasOwn(CATEGORY_MAP, category)) category = 'Mixed';
     const cacheKey = `ai:${startPlace}:${norm(lat)},${norm(lng)}:${radiusKm}:${maxStops}:${category}`;
 
     const cached = await getCache(cacheKey);
@@ -19,14 +20,15 @@ async function getAIAutofillPlaces({ startPlace, lat, lng, radiusKm, maxStops, c
       return JSON.parse(cached);
     }
 
-    const categoryPrompt =
-      CATEGORY_MAP[category] || CATEGORY_MAP.Mixed;
+    const categoryPrompt = CATEGORY_MAP[category];
 
     // Ask Gemini for nearby place names only
     const prompt = `
 You are an expert local travel planner.
 
-Starting from: ${startPlace}
+${PROMPT_DATA_RULE}
+
+Starting from: ${promptData(startPlace)}
 Coordinates: ${lat}, ${lng}
 Maximum radius: ${radiusKm} km
 Category focus: ${categoryPrompt}
@@ -53,7 +55,8 @@ No explanation.
     let suggestedPlaces = [];
 
     try {
-      suggestedPlaces = JSON.parse(rawText);
+      // A few extra names replace the ones the map service cannot find.
+      suggestedPlaces = cleanNames(parseLlmJson(rawText, 'array'), maxStops * 2);
     } catch {
       console.error('Gemini JSON parse failed:', rawText);
       return [];
@@ -93,11 +96,10 @@ No explanation.
 
       if (verifiedPlaces.length >= maxStops) break;
     }
-    await setCache(
-      cacheKey,
-      604800,
-      JSON.stringify(verifiedPlaces)
-    );
+    // An empty list often means the geocoder was down. Do not keep that for 7 days.
+    if (verifiedPlaces.length) {
+      await setCache(cacheKey, 604800, JSON.stringify(verifiedPlaces));
+    }
 
     return verifiedPlaces;
 

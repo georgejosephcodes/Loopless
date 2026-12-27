@@ -7,6 +7,7 @@ const MAX_MESSAGE_LENGTH = 1000;
 const HISTORY_LIMIT = 100;
 const RATE_WINDOW_MS = 5000;
 const RATE_MAX_MESSAGES = 12;
+const RATE_MAX_EVENTS = 40;
 
 const tripRoomName = (tripId) => `trip:${tripId}`;
 const userRoomName = (tripId, userId) => `trip:${tripId}:user:${userId}`;
@@ -61,16 +62,13 @@ function emitRoomError(socket, code, message) {
   socket.emit('room-error', { code, message });
 }
 
-function isRateLimited(socket) {
+function isRateLimited(socket, key, max) {
   const now = Date.now();
-  const recent = (socket.data.msgTimestamps || []).filter((ts) => now - ts < RATE_WINDOW_MS);
-  if (recent.length >= RATE_MAX_MESSAGES) {
-    socket.data.msgTimestamps = recent;
-    return true;
-  }
-  recent.push(now);
-  socket.data.msgTimestamps = recent;
-  return false;
+  const recent = (socket.data[key] || []).filter((ts) => now - ts < RATE_WINDOW_MS);
+  const isOver = recent.length >= max;
+  if (!isOver) recent.push(now);
+  socket.data[key] = recent;
+  return isOver;
 }
 
 function requireAdminInRoom(socket, tripId) {
@@ -162,6 +160,15 @@ async function persistAndBroadcastSystemMessage(io, tripId, text) {
 function registerChatHandlers(io, socket) {
   const { user } = socket.data;
 
+  // Every event reads the database, so limit joins and moderation too.
+  socket.use((_event, next) => {
+    if (isRateLimited(socket, 'eventTimestamps', RATE_MAX_EVENTS)) {
+      emitRoomError(socket, 'RATE_LIMITED', 'Too many actions. Please slow down.');
+      return;
+    }
+    next();
+  });
+
   socket.on('join-room', async (payload) => {
     try {
       const { trip, role, error } = await resolveTripForJoin(user, payload);
@@ -233,7 +240,7 @@ function registerChatHandlers(io, socket) {
         return;
       }
 
-      if (isRateLimited(socket)) {
+      if (isRateLimited(socket, 'msgTimestamps', RATE_MAX_MESSAGES)) {
         emitRoomError(socket, 'RATE_LIMITED', 'Slow down — sending messages too quickly.');
         return;
       }

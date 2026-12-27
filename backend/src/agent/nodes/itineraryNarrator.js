@@ -10,6 +10,9 @@
 
 const llm = require('../../config/llm');
 const { extractLlmText, parseLlmJson, invokeLlm } = require('../../utils/llm');
+const { promptData, PROMPT_DATA_RULE } = require('../../utils/promptData');
+
+const MAX_DESCRIPTION_LENGTH = 200;
 
 async function itineraryNarrator(state) {
   const { validStops, orderedIndices, durationMatrix, distanceMatrix, intent } = state;
@@ -39,10 +42,12 @@ async function itineraryNarrator(state) {
     });
 
   // Ask Gemini for a brief description of each stop in context of the trip
-  const stopNames = orderedStops.map((s, i) => `${i + 1}. ${s.name}`).join('\n');
+  const stopNames = orderedStops.map((s, i) => `${i + 1}. ${promptData(s.name)}`).join('\n');
 
   const prompt = `
-You are a travel guide. For this ${intent.pace || 'normal'}-paced trip in ${intent.city}, give a one-sentence description for each stop that explains why it matches the traveller's interests: ${(intent.categories || ['Mixed']).join(', ')}.
+You are a travel guide. For this ${intent.pace || 'normal'}-paced trip in ${promptData(intent.city)}, give a one-sentence description for each stop that explains why it matches the traveller's interests: ${(intent.categories || ['Mixed']).join(', ')}.
+
+${PROMPT_DATA_RULE}
 
 Stops in visit order:
 ${stopNames}
@@ -67,7 +72,7 @@ Keep each description under 20 words. No markdown. No numbering in the strings.
 
   const itinerary = orderedStops.map((stop, i) => ({
     ...stop,
-    description: descriptions[i] || '',
+    description: typeof descriptions[i] === 'string' ? descriptions[i].slice(0, MAX_DESCRIPTION_LENGTH) : '',
   }));
 
   return { itinerary };

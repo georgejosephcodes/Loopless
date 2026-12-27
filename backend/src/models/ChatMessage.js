@@ -4,7 +4,7 @@ const { Schema } = mongoose;
 
 const chatMessageSchema = new Schema(
   {
-    tripId: { type: Schema.Types.ObjectId, ref: 'Trip', required: true, index: true },
+    tripId: { type: Schema.Types.ObjectId, ref: 'Trip', required: true },
     senderId: {
       type: Schema.Types.ObjectId,
       ref: 'User',

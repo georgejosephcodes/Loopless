@@ -9,6 +9,8 @@ const LOCAL_DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
 
 async function initSocket(httpServer, { app, redisClient = defaultRedisClient, useRedisAdapter = true } = {}) {
   const io = new Server(httpServer, {
+    // The largest valid event is a 1000-character message.
+    maxHttpBufferSize: 16 * 1024,
     cors: {
       origin: (origin, cb) =>
         cb(null, !origin || CLIENT_ORIGINS.includes(origin) || (!IS_PROD && LOCAL_DEV_ORIGIN.test(origin))),

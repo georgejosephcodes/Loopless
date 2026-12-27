@@ -1,4 +1,5 @@
 const { Webhook } = require('svix');
+const Trip = require('../models/Trip');
 const User = require('../models/User');
 const { CLERK_WEBHOOK_SECRET } = require('../config/env');
 
@@ -39,7 +40,10 @@ exports.handleClerkWebhook = async (req, res) => {
   try {
     if (type === 'user.created' || type === 'user.updated') {
       const clerkUserId = data.id;
-      const email       = data.email_addresses?.[0]?.email_address ?? '';
+      const emails      = data.email_addresses ?? [];
+      const primary     = emails.find((e) => e.id === data.primary_email_address_id) ?? emails[0];
+      // Accounts without an email still need a unique value here.
+      const email       = primary?.email_address || `${clerkUserId}@clerk.local`;
       const firstName   = data.first_name ?? '';
       const lastName    = data.last_name ?? '';
       const name        = `${firstName} ${lastName}`.trim() || email.split('@')[0];
@@ -52,7 +56,11 @@ exports.handleClerkWebhook = async (req, res) => {
     }
 
     if (type === 'user.deleted') {
-      await User.findOneAndDelete({ clerkUserId: data.id });
+      const user = await User.findOneAndDelete({ clerkUserId: data.id });
+      // Public links must stop working when their owner is gone.
+      if (user) {
+        await Trip.updateMany({ owner: user._id }, { $set: { isShared: false }, $unset: { shareToken: 1 } });
+      }
     }
   } catch (err) {
     console.error('Clerk webhook DB error:', err);

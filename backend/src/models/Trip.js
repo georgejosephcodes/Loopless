@@ -4,7 +4,7 @@ const { Schema } = mongoose;
 
 const tripSchema = new Schema(
   {
-    owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    owner: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     title: { type: String, required: true, trim: true, maxlength: 120 },
     snapshot: {
       locations: { type: [Schema.Types.Mixed], default: [] },
@@ -33,5 +33,8 @@ const tripSchema = new Schema(
   },
   { timestamps: true }
 );
+
+// Serves both ownership lookups and the newest-first trip list.
+tripSchema.index({ owner: 1, updatedAt: -1 });
 
 module.exports = mongoose.model('Trip', tripSchema);

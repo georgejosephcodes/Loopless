@@ -76,7 +76,7 @@ function cleanStayMinutesByStop(input) {
   const out = {};
   for (const [key, val] of Object.entries(input)) {
     const num = Number(val);
-    if (isNum(num)) out[key] = num;
+    if (/^\d{1,2}$/.test(key) && isNum(num)) out[key] = num;
   }
   return Object.keys(out).length ? out : undefined;
 }

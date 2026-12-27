@@ -56,7 +56,7 @@ function buildPlanGraph() {
       return update;
     })
     .addNode('geospatialValidator', async (state, config) => {
-      emitStep(config, 3, 'active', 'Validating GPS coordinates via Geoapify...');
+      emitStep(config, 3, 'active', 'Validating GPS coordinates via Photon...');
       const update = await geospatialValidator(state);
       emitStep(
         config,
@@ -88,7 +88,7 @@ function buildPlanGraph() {
     })
     .addNode('tspSolver', async (state, config) => {
       emitStep(config, 5, 'active', 'Solving optimal route with C++ Held-Karp TSP solver...');
-      const update = await tspSolver(state);
+      const update = await tspSolver(state, config?.signal);
       emitStep(config, 5, 'done', 'Optimal route computed');
       return update;
     })
@@ -165,7 +165,10 @@ async function runPlanGraph(userPrompt, res, userLocation = null) {
       return;
     }
     console.error('Agent graph error:', err);
-    sendError(res, err.message || 'Agent planning failed. Please try again.');
+    // Other messages can hold provider URLs and details, so only marked ones reach the user.
+    if (err.expose) sendError(res, err.message);
+    else if (/429|quota/i.test(err.message)) sendError(res, 'AI quota exceeded. Please try again in a few minutes.');
+    else sendError(res, 'Agent planning failed. Please try again.');
   } finally {
     res.off('close', onClose);
   }

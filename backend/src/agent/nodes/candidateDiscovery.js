@@ -9,6 +9,7 @@
 
 const llm = require('../../config/llm');
 const { extractLlmText, parseLlmJson, invokeLlm } = require('../../utils/llm');
+const { promptData, PROMPT_DATA_RULE, cleanNames } = require('../../utils/promptData');
 
 async function candidateDiscovery(state) {
   const { intent, maxStops, rejectedNames, validStops } = state;
@@ -21,14 +22,16 @@ async function candidateDiscovery(state) {
   const alreadyPicked = (validStops || []).map((s) => s.name).filter(Boolean);
   const avoidList = [...alreadyPicked, ...(rejectedNames || [])];
   const rejectedNote = avoidList.length
-    ? `\n\nIMPORTANT: Do NOT suggest any of these places again (already selected, outside radius, or failed geocoding):\n${avoidList.map((n) => `- ${n}`).join('\n')}\nSuggest ${stillNeeded} different replacements instead.`
+    ? `\n\nIMPORTANT: Do NOT suggest any of these places again (already selected, outside radius, or failed geocoding):\n${avoidList.map((n) => `- ${promptData(n)}`).join('\n')}\nSuggest ${stillNeeded} different replacements instead.`
     : '';
 
   const prompt = `
 You are a local travel expert. Suggest real, visitable places for a trip.
 
-Destination: ${intent.city}
-Anchor point: ${intent.referenceLocation || intent.city}
+${PROMPT_DATA_RULE}
+
+Destination: ${promptData(intent.city)}
+Anchor point: ${promptData(intent.referenceLocation || intent.city)}
 Search radius: ${intent.radiusKm} km
 Interests: ${(intent.categories || ['Mixed']).join(', ')}
 Pace: ${intent.pace || 'normal'}
@@ -62,11 +65,9 @@ No markdown. No explanation.
 
   const seen = new Set(avoidList.map((n) => String(n).split(',')[0].trim().toLowerCase()).filter(Boolean));
   const cleaned = [];
-  for (const raw of candidates) {
-    if (typeof raw !== 'string') continue;
-    const name = raw.trim();
+  for (const name of cleanNames(candidates, askFor)) {
     const base = name.split(',')[0].trim().toLowerCase();
-    if (!name || !base || seen.has(base)) continue;
+    if (!base || seen.has(base)) continue;
     seen.add(base);
     cleaned.push(name);
   }

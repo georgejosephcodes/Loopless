@@ -7,13 +7,16 @@ const { clerkMiddleware, getAuth, clerkClient, verifyToken } = require('@clerk/e
  */
 
 const User = require('../models/User');
-const { CLERK_SECRET_KEY } = require('../config/env');
+const { CLERK_SECRET_KEY, CLIENT_ORIGINS, IS_PROD } = require('../config/env');
+
+// In production, accept only tokens issued to our own site.
+const tokenRules = IS_PROD ? { authorizedParties: CLIENT_ORIGINS } : {};
 
 // Clerk session verification middleware — validates the Bearer token from frontend.
-const clerkAuth = clerkMiddleware();
+const clerkAuth = clerkMiddleware(tokenRules);
 
 async function verifySessionToken(token) {
-  return verifyToken(token, { secretKey: CLERK_SECRET_KEY });
+  return verifyToken(token, { secretKey: CLERK_SECRET_KEY, ...tokenRules });
 }
 
 async function syncUserFromClerk(clerkUserId) {
@@ -29,11 +32,17 @@ async function syncUserFromClerk(clerkUserId) {
     clerkUser.username ||
     email.split('@')[0];
 
-  return User.findOneAndUpdate(
-    { clerkUserId },
-    { clerkUserId, email, name },
-    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
-  );
+  try {
+    return await User.findOneAndUpdate(
+      { clerkUserId },
+      { clerkUserId, email, name },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+    );
+  } catch (err) {
+    // A first visit sends several requests at once, and another one may have created the user.
+    if (err.code === 11000) return User.findOne({ clerkUserId });
+    throw err;
+  }
 }
 
 async function requireAuth(req, res, next) {

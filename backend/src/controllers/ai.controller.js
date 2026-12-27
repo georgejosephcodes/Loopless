@@ -4,6 +4,9 @@ const { initSSE } = require('../agent/stream');
 
 const MAX_PROMPT_LENGTH = 500;
 const MAX_START_PLACE_LENGTH = 200;
+const MAX_ACTIVE_PLANS = 10;
+
+let activePlans = 0;
 
 /**
  * POST /api/ai-autofill
@@ -23,6 +26,10 @@ async function aiAutofill(req, res) {
   if (!startPlace || typeof startPlace !== 'string' || !startPlace.trim() || lat == null || lng == null) {
     return res.status(400).json({ error: 'Starting place, latitude, and longitude are required.' });
   }
+  const isCoordinate = (value, max) => ['number', 'string'].includes(typeof value) && value !== '' && Math.abs(Number(value)) <= max;
+  if (!isCoordinate(lat, 90) || !isCoordinate(lng, 180)) {
+    return res.status(400).json({ error: 'Latitude and longitude must be valid coordinates.' });
+  }
   if (startPlace.trim().length > MAX_START_PLACE_LENGTH) {
     return res.status(400).json({ error: `Starting place must be ${MAX_START_PLACE_LENGTH} characters or fewer.` });
   }
@@ -31,8 +38,8 @@ async function aiAutofill(req, res) {
   const safeMaxStops = Math.min(Math.max(Number(maxStops) || 5, 1), 15);
   const places = await getAIAutofillPlaces({
     startPlace: startPlace.trim(),
-    lat,
-    lng,
+    lat: Number(lat),
+    lng: Number(lng),
     radiusKm: safeRadius,
     maxStops: safeMaxStops,
     category,
@@ -65,16 +72,20 @@ async function aiPlan(req, res) {
     return res.status(400).json({ error: `Trip description must be ${MAX_PROMPT_LENGTH} characters or fewer.` });
   }
 
-  // Start SSE stream
-  initSSE(res);
+  if (activePlans >= MAX_ACTIVE_PLANS) {
+    return res.status(503).json({ error: 'AI planner is busy. Try again in a moment.' });
+  }
 
-  // Handle client disconnect gracefully (listen on res, not req — req closes once body is read)
-  res.on('close', () => {
-    if (!res.writableEnded) res.end();
-  });
+  activePlans += 1;
+  try {
+    // Start SSE stream
+    initSSE(res);
 
-  // Run the full agentic graph (streams events internally, closes res when done)
-  await runPlanGraph(prompt.trim(), res, userLocation ?? null);
+    // Run the full agentic graph (streams events internally, stops when the client leaves)
+    await runPlanGraph(prompt.trim(), res, userLocation ?? null);
+  } finally {
+    activePlans -= 1;
+  }
 }
 
 module.exports = { aiAutofill, aiPlan };

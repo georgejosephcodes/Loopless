@@ -8,6 +8,10 @@
 
 const llm = require('../../config/llm');
 const { extractLlmText, parseLlmJson, invokeLlm } = require('../../utils/llm');
+const { promptData, PROMPT_DATA_RULE } = require('../../utils/promptData');
+
+const CATEGORIES = ['Cafes', 'Historical', 'Nature', 'Shopping', 'Religious', 'Art', 'Food', 'Hidden Gems', 'Adventure', 'Nightlife', 'Mixed'];
+const PACES = ['quick', 'normal', 'leisurely'];
 
 const NEAR_ME_RE = /\b(near me|around me|nearby|my location|current location)\b/i;
 
@@ -29,14 +33,16 @@ async function intentParser(state) {
   const prompt = `
 You are a travel intent extraction engine. Parse the user's travel description into a structured JSON object.
 
-User description: "${state.userPrompt}"${locationHint}
+${PROMPT_DATA_RULE}
+
+User description: ${promptData(state.userPrompt, 500)}${locationHint}
 
 Extract:
 - city: main destination city/region
 - referenceLocation: specific landmark or main hub city as the anchor point (if the destination is a state/region like Goa or Kerala without a specific town, pick its main central hub e.g. "Panaji, Goa" or "Kochi, Kerala")
 - radiusKm: search radius in km (number: preserve exact number if specified; otherwise default to 20 for a single city/neighborhood, or 60-80 for a state/region/island or multi-day trip like "3-day")
 - useUserLocation: boolean (true ONLY if the prompt refers to the user's current/nearby location and GPS coordinates were provided; otherwise false)
-- categories: array of interest types from: ["Cafes", "Historical", "Nature", "Shopping", "Religious", "Art", "Food", "Hidden Gems", "Adventure", "Nightlife", "Mixed"]
+- categories: array of interest types from: ${JSON.stringify(CATEGORIES)}
 - pace: "quick" | "normal" | "leisurely" (default "normal")
 - maxStops: number of stops requested (default 5, max 10)
 - dayDuration: trip length hint in hours (default 8)
@@ -62,6 +68,19 @@ Return ONLY valid JSON, no markdown, no explanation.
   if (intent.error === 'INVALID_PROMPT') {
     return { error: 'Could not understand your trip description. Please rephrase.' };
   }
+
+  // The next prompts and the browser use these fields, so keep only what we expect.
+  const shortText = (value) => (typeof value === 'string' ? value.trim().slice(0, 100) : '');
+  const categories = Array.isArray(intent.categories) ? intent.categories.filter((c) => CATEGORIES.includes(c)) : [];
+  intent = {
+    city: shortText(intent.city),
+    referenceLocation: shortText(intent.referenceLocation),
+    radiusKm: intent.radiusKm,
+    useUserLocation: intent.useUserLocation === true,
+    categories: categories.length ? categories : ['Mixed'],
+    pace: PACES.includes(intent.pace) ? intent.pace : 'normal',
+    maxStops: intent.maxStops,
+  };
 
   if (intent.useUserLocation && !hasLoc) {
     return { error: 'Enable location access on the map or include a city name in your trip description.' };
