@@ -1,25 +1,30 @@
-FROM node:20-bullseye
+# docker-compose.yml uses the "dev" stage. A plain `docker build .` makes the production image.
 
+FROM node:24-bookworm AS dev
 WORKDIR /app
-
-# Install g++ to compile the C++ TSP solver
-RUN apt-get update && apt-get install -y g++
-
 COPY package*.json ./
-RUN npm install
-
+# The only install scripts here fetch MongoDB and Redis for the tests, which takes minutes.
+RUN npm ci --ignore-scripts
 COPY . .
+EXPOSE 5000
+# The ./backend/src bind mount (docker-compose.yml, for live reload) can bring in a solver
+# built on the host, which fails here when the glibc versions differ. Compile it again on
+# every start, so the binary always matches this container.
+CMD ["sh", "-c", "rm -f src/solver/tsp && npm run dev"]
 
-# Compile the C++ solver automatically
+FROM node:24-bookworm AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY src ./src
 RUN g++ -O3 -o src/solver/tsp src/solver/tsp.cpp
 
-# Adjust this if your Express server uses a different port
+FROM node:24-bookworm-slim AS production
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /app ./
+USER node
 EXPOSE 5000
-
-# The ./backend/src bind mount (docker-compose.yml, for live reload) can shadow
-# this image's own compiled solver with a host-built binary (e.g. Fedora glibc
-# vs this image's Debian bullseye glibc), which fails at exec time even though
-# build-solver.js's mtime check thinks it's already up to date. Force a fresh
-# in-container compile on every start so the running binary always matches
-# this container's glibc, regardless of what the mount brought in.
-CMD ["sh", "-c", "rm -f src/solver/tsp && npm run dev"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \
+  CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT || 5000}/api/health`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+CMD ["node", "src/server.js"]

@@ -1,6 +1,9 @@
 node_modules
 .git
+.claude
 .env
+.env.*
 logs
 coverage
 *.log
+src/solver/tsp

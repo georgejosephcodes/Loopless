@@ -1,9 +1,10 @@
 services:
+  # Neither database has a password, so only this computer can reach them.
   mongo:
     image: mongo:7
     container_name: loopless_mongo
     ports:
-      - "27018:27017"
+      - "127.0.0.1:27018:27017"
     volumes:
       - mongo_data:/data/db
     restart: unless-stopped
@@ -12,7 +13,7 @@ services:
     image: redis:7-alpine
     container_name: loopless_redis
     ports:
-      - "6381:6379"
+      - "127.0.0.1:6381:6379"
     volumes:
       - redis_data:/data
     restart: unless-stopped
@@ -20,6 +21,7 @@ services:
   backend:
     build:
       context: ./backend
+      target: dev
     container_name: loopless_backend
     ports:
       - "5000:5000"
