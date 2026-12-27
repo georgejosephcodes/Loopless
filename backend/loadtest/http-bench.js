@@ -9,6 +9,9 @@
 //
 // Usage: npm run bench:http
 
+// Must be set before the app loads: the benchmark sends everything as one user.
+process.env.TRIPS_RATE_LIMIT = '100000000';
+
 const autocannon = require('autocannon');
 const testEnv = require('../test/helpers/testEnv');
 

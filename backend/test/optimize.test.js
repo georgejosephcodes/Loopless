@@ -92,8 +92,12 @@ test('optimizes a one-way route with a fixed start and end', async () => {
   assert.equal(res.body.path[res.body.path.length - 1].originalIdx, 2);
 });
 
-test('returns 500 when the distance matrix cannot be retrieved', async () => {
+test('falls back to marked estimates when road data is not available', async () => {
   testEnv.setOrsMock({ getORSMatrices: async () => ({ distanceMatrix: null, durationMatrix: null, estimatedMatrix: null }) });
   const res = await request(app).post('/api/optimize').send({ locations, mode: 'roundtrip' });
-  assert.equal(res.status, 500);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.path.length, 3);
+  assert.ok(Number(res.body.distance) > 0);
+  assert.equal(res.body.estimatedMatrix[0][1], true);
+  assert.equal(res.body.estimatedMatrix[0][0], false);
 });

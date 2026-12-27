@@ -5,118 +5,90 @@ const testEnv = require('./helpers/testEnv');
 
 let app;
 let redisClient;
-let llm;
 
 before(async () => {
   ({ app, redisClient } = await testEnv.start());
-  // Mutating this object's method affects geminiItinerary.service.js too --
-  // it holds the same require-cached object, and reads .invoke at
-  // call time, so this works regardless of when it's set (no destructuring
-  // pitfall here, unlike ors.service.js -- see testEnv.js).
-  llm = require('../src/config/llm');
+  require('../src/config/llm').invoke = async () => {
+    throw new Error('The scheduler must not call the AI.');
+  };
 });
 
-beforeEach(async () => {
-  await testEnv.reset(redisClient);
-});
+beforeEach(() => testEnv.reset(redisClient));
+after(() => testEnv.stop(redisClient));
 
-after(async () => {
-  await testEnv.stop(redisClient);
-});
-
-const validPayload = () => ({
-  optimizedRoute: [
-    { name: 'A', originalIdx: 0 },
-    { name: 'B', originalIdx: 1 },
-  ],
-  durationMatrix: [
-    [0, 3600],
-    [3600, 0],
-  ],
-  startTime: '09:00',
-  endTime: '18:00',
-  stayMinutes: 60,
-});
-
-const validGeminiRows = () =>
-  JSON.stringify([
-    {
-      day: 1,
-      place: 'A',
-      arrival: '09:00',
-      departure: '10:00',
-      stayMinutes: 60,
-      travelMinutes: 0,
-      isTravelDay: false,
-      isStayDay: false,
-      estimatedTravel: false,
-    },
-    {
-      day: 1,
-      place: 'B',
-      arrival: '11:00',
-      departure: '12:00',
-      stayMinutes: 60,
-      travelMinutes: 60,
-      isTravelDay: false,
-      isStayDay: false,
-      estimatedTravel: false,
-    },
-  ]);
-
-function mockLlm(fn) {
-  llm.invoke = fn;
+/** Stops in a row, with the same drive time between all of them. */
+function payload(stopCount, driveMinutes, overrides = {}) {
+  return {
+    optimizedRoute: Array.from({ length: stopCount }, (_, i) => ({ name: `S${i + 1}`, originalIdx: i })),
+    durationMatrix: Array.from({ length: stopCount }, (_, i) => (
+      Array.from({ length: stopCount }, (_, j) => (i === j ? 0 : driveMinutes * 60))
+    )),
+    startTime: '09:00',
+    endTime: '18:00',
+    stayMinutes: 60,
+    ...overrides,
+  };
 }
 
-test('generates an itinerary from a valid Gemini response', async () => {
-  mockLlm(async () => ({ content: validGeminiRows() }));
-  const res = await request(app).post('/api/itinerary').send(validPayload());
-  assert.equal(res.status, 200);
-  assert.equal(res.body.itinerary.length, 2);
-  assert.equal(res.body.itinerary[0].place, 'A');
+const post = (body) => request(app).post('/api/itinerary').send(body);
+const short = (rows) => rows.map((r) => [r.day, r.place, r.arrival, r.departure]);
+
+test('puts stops one after another with their drive times', async () => {
+  const { status, body } = await post(payload(2, 30));
+  assert.equal(status, 200);
+  assert.deepEqual(short(body.itinerary), [
+    [1, 'S1', '09:00', '10:00'],
+    [1, 'S2', '10:30', '11:30'],
+  ]);
+  assert.equal(body.itinerary[1].travelMinutes, 30);
 });
 
-test('rejects a request with no optimized route', async () => {
-  const { optimizedRoute, ...rest } = validPayload();
-  const res = await request(app).post('/api/itinerary').send(rest);
-  assert.equal(res.status, 400);
+test('nine 1-hour stops with 2-minute drives need two days, not three', async () => {
+  const { body } = await post(payload(9, 2));
+  assert.equal(body.itinerary.length, 9);
+  assert.deepEqual(short(body.itinerary).at(-2), [1, 'S8', '16:14', '17:14']);
+  assert.deepEqual(short(body.itinerary).at(-1), [2, 'S9', '09:00', '10:00']);
 });
 
-test('rejects an end time before the start time', async () => {
-  const res = await request(app)
-    .post('/api/itinerary')
-    .send({ ...validPayload(), startTime: '18:00', endTime: '09:00' });
-  assert.equal(res.status, 400);
+test('a visit that ends exactly at closing time stays on that day', async () => {
+  const { body } = await post(payload(2, 0, { stayMinutes: 270 }));
+  assert.deepEqual(short(body.itinerary), [
+    [1, 'S1', '09:00', '13:30'],
+    [1, 'S2', '13:30', '18:00'],
+  ]);
 });
 
-test('returns a busy response instead of crashing when Gemini fails', async () => {
-  mockLlm(async () => {
-    throw new Error('network down');
-  });
-  const res = await request(app).post('/api/itinerary').send(validPayload());
-  assert.equal(res.status, 503);
-  assert.equal(res.body.error, 'busy');
+test('a visit longer than a day continues on the next days', async () => {
+  const { body } = await post(payload(2, 30, { stayMinutesByStop: { 0: 1200 } }));
+  assert.deepEqual(short(body.itinerary), [
+    [1, 'S1', '09:00', '18:00'],
+    [2, 'Staying at S1', '09:00', '18:00'],
+    [3, 'Staying at S1', '09:00', '11:00'],
+    [3, 'S2', '11:30', '12:30'],
+  ]);
+  assert.equal(body.itinerary.reduce((sum, r) => sum + r.stayMinutes, 0), 1260);
 });
 
-test('returns a busy response when Gemini returns unparseable text', async () => {
-  mockLlm(async () => ({ content: 'not json at all' }));
-  const res = await request(app).post('/api/itinerary').send(validPayload());
-  assert.equal(res.status, 503);
-  assert.equal(res.body.error, 'busy');
+test('a drive longer than a day gets travel days and keeps its total time', async () => {
+  const { body } = await post(payload(2, 1200));
+  assert.deepEqual(short(body.itinerary), [
+    [1, 'S1', '09:00', '10:00'],
+    [1, 'Traveling to S2', null, null],
+    [2, 'Traveling to S2', null, null],
+    [3, 'S2', '12:00', '13:00'],
+  ]);
+  assert.equal(body.itinerary.reduce((sum, r) => sum + r.travelMinutes, 0), 1200);
 });
 
-test('a second identical request is served from cache, not a second Gemini call', async () => {
-  let calls = 0;
-  mockLlm(async () => {
-    calls++;
-    return { content: validGeminiRows() };
-  });
+test('keeps the mark on estimated drive times', async () => {
+  const { body } = await post(payload(2, 30, { estimatedMatrix: [[false, true], [false, false]] }));
+  assert.deepEqual(body.itinerary.map((r) => r.estimatedTravel), [false, true]);
+});
 
-  const first = await request(app).post('/api/itinerary').send(validPayload());
-  const second = await request(app).post('/api/itinerary').send(validPayload());
-
-  assert.equal(first.status, 200);
-  assert.equal(second.status, 200);
-  assert.deepEqual(second.body, first.body);
-  assert.equal(calls, 1);
+test('rejects missing routes, wrong hours and trips without an end', async () => {
+  assert.equal((await post({ ...payload(2, 30), optimizedRoute: undefined })).status, 400);
+  assert.equal((await post(payload(2, 30, { startTime: '18:00', endTime: '09:00' }))).status, 400);
+  const endless = await post(payload(2, 1e9));
+  assert.equal(endless.status, 400);
+  assert.match(endless.body.error, /too many days/i);
 });

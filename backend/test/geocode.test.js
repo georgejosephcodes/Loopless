@@ -9,7 +9,6 @@ let redisClient;
 const origAxiosGet = axios.get;
 
 before(async () => {
-  process.env.GEOAPIFY_API_KEY = 'test-geoapify-key';
   ({ app, redisClient } = await testEnv.start());
 });
 
@@ -28,21 +27,23 @@ test('GET /api/geocode/autocomplete rejects short queries with 400', async () =>
   assert.equal(res.status, 400);
 });
 
-test('GET /api/geocode/autocomplete proxies Geoapify and caches responses in Redis', async () => {
+test('GET /api/geocode/autocomplete proxies Photon and caches responses in Redis', async () => {
   let calls = 0;
   axios.get = async (url) => {
     calls += 1;
-    assert.ok(url.includes('test-geoapify-key'));
+    assert.ok(url.startsWith('https://photon.komoot.io/api/'));
+    assert.ok(url.includes('countrycode=IN'));
     return {
       data: {
         features: [
           {
             properties: {
               name: 'Fort Kochi',
-              formatted: 'Fort Kochi, Kochi, Kerala, India',
-              lat: 9.9658,
-              lon: 76.2421,
+              city: 'Kochi',
+              state: 'Kerala',
+              country: 'India',
             },
+            geometry: { type: 'Point', coordinates: [76.2421, 9.9658] },
           },
         ],
       },
