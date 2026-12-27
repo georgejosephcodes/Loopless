@@ -1,6 +1,23 @@
+/* MapLibre owns transform on the marker element, so pin motion stays on the svg. */
+.maplibregl-marker:has(.map-pin) {
+  z-index: 1;
+}
+
+.maplibregl-marker:has(.is-selected) {
+  z-index: 2;
+}
+
+.maplibregl-marker:has(.map-pin:hover, .map-pin:focus-visible) {
+  z-index: 3;
+}
+
 .map-pin {
+  position: relative;
+  display: block;
+  padding: 0;
   background: none;
   border: none;
+  cursor: pointer;
 }
 
 @keyframes pinEnter {
@@ -14,65 +31,95 @@
   }
 }
 
-.map-pin-inner {
-  position: relative;
-}
-
-.map-pin-inner svg {
+.map-pin svg {
+  display: block;
   transform-origin: 50% 100%;
   animation: pinEnter var(--duration-default) var(--ease-spring);
   transition: transform var(--duration-fast) var(--ease-spring), filter var(--duration-fast) var(--ease-out);
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
 }
 
-.map-pin-inner.is-selected svg {
+.map-pin.is-selected svg {
   transform: scale(1.16) translateY(-2px);
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.72));
 }
 
 .map-pin-tooltip {
-  background: var(--surface) !important;
-  color: var(--text) !important;
-  border: 1px solid var(--border-strong) !important;
-  border-radius: var(--r-sm) !important;
-  box-shadow: var(--shadow-md) !important;
-  font-family: var(--font-sans) !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  padding: 4px 8px !important;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-md);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
 }
 
-.map-pin-tooltip::before {
-  border-top-color: var(--border-strong) !important;
+.map-pin:hover .map-pin-tooltip,
+.map-pin:focus-visible .map-pin-tooltip {
+  visibility: visible;
 }
 
-.map-radius-dim {
+.map-place-popup .maplibregl-popup-content {
+  min-width: 170px;
+  padding: 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-md);
+}
+
+.map-place-popup .maplibregl-popup-tip {
+  display: none;
+}
+
+.map-place-popup .maplibregl-popup-close-button {
+  width: 28px;
+  height: 28px;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.map-place-name {
+  margin: 0 20px 10px 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.map-unavailable {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.36);
-  pointer-events: none;
-  z-index: 399;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
 }
 
-.leaflet-container {
+.maplibregl-map {
   font-family: var(--font-sans);
   background: #0D0D0D;
 }
 
-.atlas-tiles-dark .leaflet-tile {
-  filter: invert(100%) hue-rotate(180deg) brightness(96%) contrast(104%) grayscale(42%);
-}
-
-.leaflet-control-attribution {
-  background: var(--surface-translucent) !important;
-  color: var(--muted) !important;
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+  margin: 0;
+  background: var(--surface-translucent);
+  color: var(--muted);
   border-top: 1px solid var(--border);
   border-left: 1px solid var(--border);
   border-top-left-radius: var(--r-xs);
-  padding: 2px 8px !important;
-  font-size: 10px !important;
+  padding: 2px 8px;
+  font-size: 10px;
 }
 
-.leaflet-control-attribution a {
-  color: var(--accent-ink) !important;
+.maplibregl-ctrl-attrib a {
+  color: var(--accent-ink);
 }

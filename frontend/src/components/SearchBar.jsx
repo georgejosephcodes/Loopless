@@ -1,36 +1,49 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Search, MapPin, X } from 'lucide-react';
+import { Search, Map as MapIcon, MapPin, Plus, X } from 'lucide-react';
 import './SearchBar.css';
 
 const BASE_URL = import.meta.env.VITE_API_URL || '';
 
-function SuggestionItem({ suggestion, onSelect, isHighlighted }) {
+function SuggestionItem({ suggestion, onAdd, onShow, isHighlighted }) {
   return (
-    <li
-      role="option"
-      aria-selected={isHighlighted}
-      className={`search-item${isHighlighted ? ' is-highlighted' : ''}`}
-      onMouseDown={(e) => {
-        e.preventDefault();
-        onSelect(suggestion);
-      }}
-    >
+    <li className={`search-item${isHighlighted ? ' is-highlighted' : ''}`}>
       <MapPin size={15} strokeWidth={1.75} className="search-item-icon" />
       <div className="search-item-text">
         <span className="truncate">{suggestion.name}</span>
         {suggestion.subtitle && <small className="truncate">{suggestion.subtitle}</small>}
+        <div className="search-item-actions">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => onAdd(suggestion)}
+            aria-label={`Add ${suggestion.name} to list`}
+          >
+            <Plus size={14} strokeWidth={2} />
+            Add to list
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => onShow(suggestion)}
+            aria-label={`Show ${suggestion.name} on map`}
+          >
+            <MapIcon size={14} strokeWidth={2} />
+            Show on map
+          </button>
+        </div>
       </div>
     </li>
   );
 }
 
-const SearchBar = ({ onAdd, disabled }) => {
+const SearchBar = ({ onAdd, onShowOnMap, disabled }) => {
   const [input, setInput] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [status, setStatus] = useState('idle');
   const [highlightedIdx, setHighlightedIdx] = useState(-1);
   const [isFocused, setIsFocused] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   const inputRef = useRef(null);
   const canSearch = input.trim().length >= 2;
@@ -70,11 +83,11 @@ const SearchBar = ({ onAdd, disabled }) => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [input]);
+  }, [input, attempt]);
 
-  const handleSelect = useCallback(
-    (prediction) => {
-      onAdd({
+  const pick = useCallback(
+    (prediction, action) => {
+      action({
         name: prediction.name || prediction.subtitle || 'Unknown',
         lat: prediction.lat,
         lng: prediction.lng,
@@ -86,7 +99,7 @@ const SearchBar = ({ onAdd, disabled }) => {
       setShowDropdown(false);
       setHighlightedIdx(-1);
     },
-    [onAdd]
+    []
   );
 
   const handleKeyDown = (e) => {
@@ -100,7 +113,7 @@ const SearchBar = ({ onAdd, disabled }) => {
       setHighlightedIdx((prev) => Math.max(prev - 1, 0));
     } else if (e.key === 'Enter' && highlightedIdx >= 0) {
       e.preventDefault();
-      handleSelect(suggestions[highlightedIdx]);
+      pick(suggestions[highlightedIdx], onAdd);
     } else if (e.key === 'Escape') {
       setShowDropdown(false);
       setHighlightedIdx(-1);
@@ -116,18 +129,22 @@ const SearchBar = ({ onAdd, disabled }) => {
   };
 
   return (
-    <div className="search">
+    <div
+      className="search"
+      onBlur={(e) => {
+        // Keep the results open while focus moves to their buttons.
+        if (!e.currentTarget.contains(e.relatedTarget)) setShowDropdown(false);
+      }}
+    >
       <div className={`search-box${isFocused ? ' is-focused' : ''}${disabled ? ' is-disabled' : ''}`}>
         <Search size={15} strokeWidth={1.75} className="search-icon" aria-hidden="true" />
         <input
           ref={inputRef}
           value={input}
           disabled={disabled}
-          role="combobox"
-          aria-expanded={showDropdown}
           aria-label="Search places"
           autoComplete="off"
-          placeholder={disabled ? 'Stop limit reached (15/15)' : 'Search city, landmark, or address…'}
+          placeholder={disabled ? 'Stop limit reached (15/15)' : 'Search places in India…'}
           onChange={(e) => {
             const next = e.target.value;
             setInput(next);
@@ -138,10 +155,7 @@ const SearchBar = ({ onAdd, disabled }) => {
             setIsFocused(true);
             if (status === 'ok' || status === 'empty' || status === 'error') setShowDropdown(true);
           }}
-          onBlur={() => {
-            setIsFocused(false);
-            setTimeout(() => setShowDropdown(false), 150);
-          }}
+          onBlur={() => setIsFocused(false)}
         />
         {status === 'loading' && <span className="spinner" aria-label="Searching" />}
         {input.length > 0 && !disabled && status !== 'loading' && (
@@ -159,13 +173,21 @@ const SearchBar = ({ onAdd, disabled }) => {
         )}
       </div>
 
+      <p className="sr-only" role="status">
+        {status === 'ok' && showDropdown && canSearch
+          ? `${suggestions.length} places found. Press Tab to reach the results.`
+          : ''}
+      </p>
+
       {showDropdown && canSearch && suggestions.length > 0 && (
-        <ul className="search-dropdown" role="listbox">
+        // Safari does not focus clicked buttons, so stop the press from blurring the input.
+        <ul className="search-dropdown" onMouseDown={(e) => e.preventDefault()}>
           {suggestions.map((s, i) => (
             <SuggestionItem
               key={`${s.lat}-${s.lng}-${i}`}
               suggestion={s}
-              onSelect={handleSelect}
+              onAdd={(s) => pick(s, onAdd)}
+              onShow={(s) => pick(s, onShowOnMap)}
               isHighlighted={i === highlightedIdx}
             />
           ))}
@@ -174,9 +196,21 @@ const SearchBar = ({ onAdd, disabled }) => {
 
       {showDropdown && canSearch && suggestions.length === 0 && (status === 'empty' || status === 'error') && (
         <div className="search-dropdown search-status" role="status">
-          {status === 'empty'
-            ? 'No matching places found. Try a broader query.'
-            : 'Place search is temporarily unavailable.'}
+          {status === 'empty' ? (
+            'No matching places found. Try a broader query.'
+          ) : (
+            <>
+              <p>Place search is temporarily unavailable.</p>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setAttempt((n) => n + 1)}
+              >
+                Try again
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>
