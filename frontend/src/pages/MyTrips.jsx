@@ -27,7 +27,6 @@ const MyTrips = ({ onTripSync }) => {
   const api = useApi();
   const [trips, setTrips] = useState(null);
   const [error, setError] = useState('');
-  const [retrying, setRetrying] = useState(false);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all'); // 'all' | 'shared'
   const [renaming, setRenaming] = useState(null);
@@ -36,18 +35,15 @@ const MyTrips = ({ onTripSync }) => {
   const [deleteChatOnRevoke, setDeleteChatOnRevoke] = useState(false);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pendingTripId, setPendingTripId] = useState(null);
 
-  const load = useCallback(async (isRetry = false) => {
-    if (isRetry) setRetrying(true);
+  const load = useCallback(async () => {
     setError('');
     try {
       const { data } = await api.get('/api/trips');
       setTrips(data.trips);
     } catch (err) {
       setError(errorMessage(err, 'Could not load your trips'));
-      setTrips([]);
-    } finally {
-      if (isRetry) setRetrying(false);
     }
   }, [api]);
 
@@ -69,6 +65,7 @@ const MyTrips = ({ onTripSync }) => {
     setTrips((list) => list.map((tr) => (tr.id === id ? { ...tr, ...changes } : tr)));
 
   const open = async (id) => {
+    setPendingTripId(id);
     try {
       const { data } = await api.get(`/api/trips/${id}`);
       const s = data.snapshot;
@@ -94,6 +91,8 @@ const MyTrips = ({ onTripSync }) => {
       }
     } catch (err) {
       toast.error(errorMessage(err, 'Could not open trip'));
+    } finally {
+      setPendingTripId(null);
     }
   };
 
@@ -140,6 +139,7 @@ const MyTrips = ({ onTripSync }) => {
   };
 
   const share = async (trip) => {
+    setPendingTripId(trip.id);
     try {
       const { data } = await api.post(`/api/trips/${trip.id}/share`);
       const url = `${window.location.origin}/shared/${data.shareToken}`;
@@ -152,6 +152,8 @@ const MyTrips = ({ onTripSync }) => {
       }
     } catch (err) {
       toast.error(errorMessage(err, 'Could not create share link'));
+    } finally {
+      setPendingTripId(null);
     }
   };
 
@@ -186,7 +188,7 @@ const MyTrips = ({ onTripSync }) => {
             <span className="nav-divider" aria-hidden="true" />
             <nav className="appbar-nav" aria-label="Primary">
               <Link to="/" className="nav-link">Home</Link>
-              <Link to="/plan" className="nav-link">Studio</Link>
+              <Link to="/plan" className="nav-link">Planner</Link>
               <Link to="/trips" className="nav-link is-active">My trips</Link>
             </nav>
           </>
@@ -200,7 +202,7 @@ const MyTrips = ({ onTripSync }) => {
       />
 
       <div className="page-scroll">
-        <div className="trips-container">
+        <main className="trips-container">
           <div className="trips-header">
             <div>
               <h1 className="trips-heading">Saved trips</h1>
@@ -232,6 +234,7 @@ const MyTrips = ({ onTripSync }) => {
                   type="button"
                   className={`chip${filter === 'all' ? ' is-active' : ''}`}
                   onClick={() => setFilter('all')}
+                  aria-pressed={filter === 'all'}
                 >
                   All
                 </button>
@@ -239,6 +242,7 @@ const MyTrips = ({ onTripSync }) => {
                   type="button"
                   className={`chip${filter === 'shared' ? ' is-active' : ''}`}
                   onClick={() => setFilter('shared')}
+                  aria-pressed={filter === 'shared'}
                 >
                   Shared ({trips.filter((t) => t.isShared).length})
                 </button>
@@ -259,11 +263,10 @@ const MyTrips = ({ onTripSync }) => {
                 <button
                   type="button"
                   className="btn btn-accent"
-                  onClick={() => load(true)}
-                  disabled={retrying}
+                  onClick={load}
                 >
-                  {retrying ? <span className="spinner" /> : <RotateCw size={15} strokeWidth={1.75} />}
-                  {retrying ? 'Retrying…' : 'Try again'}
+                  <RotateCw size={15} strokeWidth={1.75} />
+                  Try again
                 </button>
                 <button
                   type="button"
@@ -271,26 +274,26 @@ const MyTrips = ({ onTripSync }) => {
                   onClick={() => navigate('/plan')}
                 >
                   <Compass size={15} strokeWidth={1.75} />
-                  Open Route Studio
+                  Open Trip Planner
                 </button>
               </div>
             </div>
           )}
 
-          {trips === null && (
-            <div className="trips-grid">
+          {trips === null && !error && (
+            <div className="trips-grid" role="status" aria-label="Loading saved trips">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="skeleton" style={{ height: 150 }} />
               ))}
             </div>
           )}
 
-          {trips?.length === 0 && !error && (
+          {trips?.length === 0 && (
             <div className="trips-status-panel">
               <EmptyAtlasIllustration />
               <h2>No saved trips yet</h2>
               <p>
-                Plot your stops in Route Studio, solve the shortest driving loop, and save it here to
+                Plot your stops in Trip Planner, solve the shortest driving loop, and save it here to
                 reopen or share anytime.
               </p>
               <div className="trips-status-actions">
@@ -359,13 +362,20 @@ const MyTrips = ({ onTripSync }) => {
                       type="button"
                       className="btn btn-primary btn-sm"
                       onClick={() => open(trip.id)}
+                      disabled={pendingTripId !== null}
                     >
-                      Open <ArrowUpRight size={14} strokeWidth={1.75} />
+                      Open{' '}
+                      {pendingTripId === trip.id ? (
+                        <span className="spinner" />
+                      ) : (
+                        <ArrowUpRight size={14} strokeWidth={1.75} />
+                      )}
                     </button>
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
                       onClick={() => share(trip)}
+                      disabled={pendingTripId !== null}
                       title="Copy public link"
                     >
                       <Link2 size={14} strokeWidth={1.75} />
@@ -377,7 +387,7 @@ const MyTrips = ({ onTripSync }) => {
                         className="icon-btn icon-btn-sm"
                         onClick={() => startRevoke(trip)}
                         title="Turn off sharing"
-                        aria-label="Turn off sharing"
+                        aria-label={`Turn off sharing for ${trip.title}`}
                       >
                         <Link2Off size={15} strokeWidth={1.75} />
                       </button>
@@ -388,7 +398,7 @@ const MyTrips = ({ onTripSync }) => {
                       className="icon-btn icon-btn-sm"
                       onClick={() => startRename(trip)}
                       title="Rename trip"
-                      aria-label="Rename trip"
+                      aria-label={`Rename ${trip.title}`}
                     >
                       <Pencil size={15} strokeWidth={1.75} />
                     </button>
@@ -397,7 +407,7 @@ const MyTrips = ({ onTripSync }) => {
                       className="icon-btn icon-btn-sm trip-delete"
                       onClick={() => setDeleting(trip)}
                       title="Delete trip"
-                      aria-label="Delete trip"
+                      aria-label={`Delete ${trip.title}`}
                     >
                       <Trash2 size={15} strokeWidth={1.75} />
                     </button>
@@ -406,7 +416,7 @@ const MyTrips = ({ onTripSync }) => {
               ))}
             </div>
           )}
-        </div>
+        </main>
       </div>
 
       {renaming && (

@@ -60,7 +60,8 @@ function TripChatInner({
 
   useEffect(() => {
     if (isOpen) {
-      feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      feedEndRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' });
     }
   }, [isOpen, chat.messages.length]);
 
@@ -332,21 +333,21 @@ function TripChatInner({
                   }`}
                 >
                   <span>{chat.error}</span>
-                  {chat.status === 'kicked' && (
+                  {(chat.status === 'kicked' || chat.status === 'error') && (
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
                       onClick={chat.rejoin}
                     >
                       <RefreshCw size={12} strokeWidth={2} />
-                      Rejoin
+                      {chat.status === 'kicked' ? 'Rejoin' : 'Try again'}
                     </button>
                   )}
                 </div>
               )}
 
               {!isBlocked && (
-                <div className="trip-chat-feed">
+                <div className="trip-chat-feed" role="log" aria-label="Messages">
                   {chat.status === 'connecting' && chat.messages.length === 0 ? (
                     <div className="trip-chat-feed-empty">
                       <span className="spinner" /> Connecting to room…

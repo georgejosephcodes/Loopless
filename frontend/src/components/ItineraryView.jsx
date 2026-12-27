@@ -183,6 +183,7 @@ const ItineraryView = ({
                   <li><strong>En route</strong> — full day spent driving with no sightseeing stops</li>
                   <li><strong>Staying here</strong> — extra day at a multi-day stop</li>
                   <li><strong>0m drive</strong> — consecutive stops in the same area</li>
+                  <li><strong>Drive times</strong> — without live traffic, so Google Maps can show longer times</li>
                   <li><strong>~ estimated</strong> — straight-line estimate where road data was unavailable</li>
                 </ul>
               </div>

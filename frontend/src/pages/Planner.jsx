@@ -33,6 +33,7 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
   const [locating, setLocating] = useState(false);
   const [radiusKm, setRadiusKm] = useState(0);
   const [selectedStopIdx, setSelectedStopIdx] = useState(null);
+  const [focusPlace, setFocusPlace] = useState(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [routeMode, setRouteMode] = useState('roundtrip');
 
@@ -52,6 +53,7 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
   const [nlSteps, setNlSteps] = useState({});
   const [nlPreview, setNlPreview] = useState(null);
   const nlAbortRef = useRef(null);
+  const optimizeAbortRef = useRef(null);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -66,6 +68,7 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
     [activeTrip?.id, routeMode, bucketList]
   );
   const lastSyncedKeyRef = useRef(draftKey);
+  const pendingSyncRef = useRef(null);
 
   const buildDraftSnapshot = useCallback(
     () => ({
@@ -92,16 +95,21 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
       lastSyncedKeyRef.current = draftKey;
       return undefined;
     }
+    pendingSyncRef.current = null;
     if (draftKey === lastSyncedKeyRef.current) return undefined;
 
-    const timer = window.setTimeout(async () => {
+    const sync = async () => {
+      pendingSyncRef.current = null;
       try {
         await authApi.put(`/api/trips/${activeTrip.id}`, { snapshot: buildDraftSnapshot() });
         lastSyncedKeyRef.current = draftKey;
       } catch (err) {
-        console.error('Live studio sync failed:', err.response?.data || err.message);
+        console.error('Live trip sync failed:', err.response?.data || err.message);
+        toast.error('Your latest changes were not saved. Press Update to try again.', { id: 'draft-sync' });
       }
-    }, 450);
+    };
+    pendingSyncRef.current = sync;
+    const timer = window.setTimeout(sync, 450);
 
     return () => window.clearTimeout(timer);
   }, [activeTrip?.id, draftKey, authApi, buildDraftSnapshot]);
@@ -120,7 +128,17 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
     [authApi, activeTrip?.id, setActiveTrip]
   );
 
-  useEffect(() => () => nlAbortRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      nlAbortRef.current?.abort();
+      optimizeAbortRef.current?.abort();
+      // Save an edit that was still waiting for the delay when the user left.
+      pendingSyncRef.current?.();
+      // Undo after leaving could put these stops into another trip.
+      toast.dismiss('undo-clear');
+    },
+    []
+  );
 
   useEffect(() => {
     const incomingPrompt = location.state?.initialPrompt;
@@ -135,7 +153,10 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
   }, [location.state, navigate]);
 
   const handleAddLocation = (place) => {
-    if (bucketList.length >= 15) return;
+    if (bucketList.length >= 15) {
+      toast.error('Stop list is full');
+      return;
+    }
     if (bucketList.some((loc) => isSamePlace(loc, place))) {
       toast.error('This stop is already in your route');
       return;
@@ -147,6 +168,31 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
   const handleRemoveLocation = (id) => {
     setBucketList((prev) => prev.filter((l) => l.id !== id));
     setSelectedStopIdx(null);
+  };
+
+  const handleClearAll = () => {
+    const removed = bucketList;
+    setBucketList([]);
+    setSelectedStopIdx(null);
+    toast(
+      (t) => (
+        <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          Removed {removed.length} {removed.length === 1 ? 'stop' : 'stops'}
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              // Keep stops added since the clear.
+              setBucketList((current) => [...removed, ...current].slice(0, 15));
+              toast.dismiss(t.id);
+            }}
+          >
+            Undo
+          </button>
+        </span>
+      ),
+      { id: 'undo-clear', duration: 6000 }
+    );
   };
 
   const handleDetectLocation = () => {
@@ -171,6 +217,8 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
 
   const optimizeStops = async (stopsToOptimize) => {
     if (stopsToOptimize.length < 2 || loading) return;
+    const controller = new AbortController();
+    optimizeAbortRef.current = controller;
     setLoading(true);
     try {
       const cleanLocations = stopsToOptimize.map((loc, index) => ({
@@ -183,7 +231,9 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
         locations: cleanLocations,
         mode: routeMode,
         ...(routeMode === 'oneway' ? { startIdx: 0, endIdx: cleanLocations.length - 1 } : {}),
-      });
+      }, { signal: controller.signal });
+      // The result page saves the full route. A late draft save would overwrite it.
+      pendingSyncRef.current = null;
       navigate('/result', {
         state: {
           locations: res.data.path,
@@ -200,6 +250,7 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
         },
       });
     } catch (err) {
+      if (axios.isCancel(err)) return;
       console.error('Optimization error:', err.response?.data || err.message);
       toast.error(err.response?.data?.error || 'Could not optimize the route. Try again.');
     } finally {
@@ -363,7 +414,7 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
       return;
     }
     setBucketList((prev) => [...prev, ...added]);
-    toast.success(`Added ${added.length} stops to Route Studio`);
+    toast.success(`Added ${added.length} stops to your trip`);
     setShowNLModal(false);
     setNlPrompt('');
     setNlPreview(null);
@@ -391,6 +442,7 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
     setNlSteps({});
 
     if (useAgentRoute) {
+      pendingSyncRef.current = null;
       navigate('/result', {
         state: {
           locations: added,
@@ -444,7 +496,7 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
             <span className="nav-divider" aria-hidden="true" />
             <nav className="appbar-nav" aria-label="Primary">
               <Link to="/" className="nav-link">Home</Link>
-              <Link to="/plan" className="nav-link is-active">Studio</Link>
+              <Link to="/plan" className="nav-link is-active">Planner</Link>
               <Link to="/trips" className="nav-link">My trips</Link>
             </nav>
           </>
@@ -473,6 +525,8 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
             locations={bucketList}
             selectedIndex={selectedStopIdx}
             onSelectStop={(idx) => setSelectedStopIdx((prev) => (prev === idx ? null : idx))}
+            onAddPlace={handleAddLocation}
+            focusPlace={focusPlace}
             userLocation={userLocation}
             radiusKm={radiusKm}
             showPreviewLine
@@ -487,9 +541,9 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
         <WorkspaceDock
           collapsed={dockCollapsed}
           onToggleCollapse={() => setDockCollapsed((c) => !c)}
-          reopenLabel="Route Studio"
+          reopenLabel="Trip Planner"
         >
-          {({ collapseButton }) => (
+          {({ collapseButton, setSnap }) => (
             <BucketList
               list={bucketList}
               selectedIdx={selectedStopIdx}
@@ -497,11 +551,13 @@ const Planner = ({ bucketList, setBucketList, activeTrip, setActiveTrip }) => {
               loading={loading}
               locating={locating}
               onAddLocation={handleAddLocation}
-              onRemove={handleRemoveLocation}
-              onClearAll={() => {
-                setBucketList([]);
+              onShowOnMap={(place) => {
                 setSelectedStopIdx(null);
+                setFocusPlace(place);
+                setSnap((snap) => (snap === 'full' ? 'half' : snap));
               }}
+              onRemove={handleRemoveLocation}
+              onClearAll={handleClearAll}
               onOptimize={handleOptimize}
               onReorder={(newList) => {
                 setBucketList(newList);

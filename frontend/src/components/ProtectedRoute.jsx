@@ -14,6 +14,8 @@ const ProtectedRoute = ({ children }) => {
     }
   }, [isLoaded, isSignedIn, location.pathname, location.search]);
 
+  // Local preview only: DEV is false in production builds, so this cannot ship.
+  if (import.meta.env.DEV && import.meta.env.VITE_SKIP_AUTH === 'true') return children;
   if (!isLoaded) return <Splash />;
   if (!isSignedIn) {
     return (

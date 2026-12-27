@@ -9,7 +9,7 @@ const SiteFooter = () => {
     <footer className="site-footer">
       <Logo to="/" />
       <nav className="site-footer-links" aria-label="Footer">
-        <Link to="/plan">Studio</Link>
+        <Link to="/plan">Planner</Link>
         <Link to="/system">System</Link>
         <Link to="/engineering">Engineering</Link>
         {isSignedIn ? <Link to="/trips">My trips</Link> : <Link to="/sign-in">Sign in</Link>}

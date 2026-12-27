@@ -25,6 +25,7 @@ const SharedTrip = () => {
   const { token } = useParams();
   const [trip, setTrip] = useState(null);
   const [status, setStatus] = useState('loading');
+  const [attempt, setAttempt] = useState(0);
   const [view, setView] = useState('plan');
   const [selectedIdx, setSelectedIdx] = useState(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -53,7 +54,7 @@ const SharedTrip = () => {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, attempt]);
 
   const snapshot = trip?.snapshot;
   const locations = useMemo(() => snapshot?.locations ?? [], [snapshot]);
@@ -231,6 +232,18 @@ const SharedTrip = () => {
                 ? 'This share link is invalid or the owner turned off public sharing.'
                 : 'Something went wrong loading this trip. Try again in a moment.'}
             </p>
+            {status === 'error' && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setStatus('loading');
+                  setAttempt((n) => n + 1);
+                }}
+              >
+                Try again
+              </button>
+            )}
             <Link to="/" className="btn btn-accent" style={{ textDecoration: 'none', marginTop: 4 }}>
               <Compass size={15} strokeWidth={1.75} />
               Plan your own route
@@ -327,7 +340,7 @@ const SharedTrip = () => {
                         lineHeight: 1.5,
                       }}
                     >
-                      No stops added yet. The trip owner is picking places in Route Studio — join the chat to suggest stops.
+                      No stops added yet. The trip owner is still picking places — join the chat to suggest stops.
                     </div>
                   ) : (
                     <>

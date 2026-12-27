@@ -21,7 +21,7 @@ const DocsPage = ({ title, lead, children }) => (
       right={(
         <Link to="/plan" className="btn btn-primary btn-sm docs-cta">
           <Compass size={14} strokeWidth={1.5} />
-          <span>Open Studio</span>
+          <span>Open Planner</span>
         </Link>
       )}
     />

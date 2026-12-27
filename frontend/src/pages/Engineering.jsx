@@ -16,7 +16,7 @@ const BOXES = [
   { id: 'redis', label: 'Redis', sub: 'Remembers road distances', x: 0, row: 1 },
   { id: 'solver', label: 'C++ solver', sub: 'Finds the shortest order', x: 0, row: 2 },
   { id: 'gemini', label: 'Gemini', sub: 'Suggests place names', x: 690, row: 0 },
-  { id: 'geoapify', label: 'Geoapify', sub: 'Finds each place on the map', x: 690, row: 1 },
+  { id: 'photon', label: 'Photon', sub: 'Finds each place on the map', x: 690, row: 1 },
   { id: 'ors', label: 'OpenRouteService', sub: 'Measures the roads', x: 690, row: 2 },
 ];
 
@@ -45,8 +45,8 @@ const STEPS = [
   },
   {
     title: 'Every name is checked on the map',
-    text: 'Geoapify looks up each name. In this example three are real and close enough. The other three are missing or too far away.',
-    flows: [{ box: 'geoapify', dots: ['verified', 'rejected', 'verified', 'rejected', 'verified', 'rejected'] }],
+    text: 'Photon looks up each name. In this example three are real and close enough. The other three are missing or too far away.',
+    flows: [{ box: 'photon', dots: ['verified', 'rejected', 'verified', 'rejected', 'verified', 'rejected'] }],
     slots: [VERIFIED, VERIFIED, VERIFIED, EMPTY],
   },
   {
@@ -54,7 +54,7 @@ const STEPS = [
     text: 'One place is still needed. Gemini gets the rejected names as a list to avoid and suggests two more. The first one passes.',
     flows: [
       { box: 'gemini', dots: ['request', 'request'] },
-      { box: 'geoapify', turn: 1, dots: ['verified'] },
+      { box: 'photon', turn: 1, dots: ['verified'] },
     ],
     slots: [VERIFIED, VERIFIED, VERIFIED, VERIFIED],
   },
@@ -294,7 +294,7 @@ function Measured() {
       </div>
       <p className="docs-small">
         Solver times include starting a new process each time. The API tests used in-memory
-        databases. Calls to Gemini, Geoapify and OpenRouteService are not part of any number here.
+        databases. Calls to Gemini, Photon and OpenRouteService are not part of any number here.
       </p>
     </section>
   );
@@ -369,7 +369,7 @@ const REASONS = [
     title: 'Why the order is exact',
     body: [
       'A loop of 16 stops has more than 1.3 trillion possible orders. Held-Karp reuses the best answer for each group of visited stops, so it needs about 17 million steps and still finds the shortest one.',
-      'The price is growth: each extra stop more than doubles the work. That is why the solver stops at 16 and the Studio at 15.',
+      'The price is growth: each extra stop more than doubles the work. That is why the solver stops at 16 and the Planner at 15.',
     ],
     basis: 'Measured. 16 stops took 27.95 ms on average.',
   },
@@ -377,7 +377,7 @@ const REASONS = [
     title: 'Why the solver is a separate program',
     body: [
       'The API starts a small C++ program for each route and sends it the distance table. If it crashes or takes over 10 seconds, the API keeps running.',
-      'The cost is a few milliseconds to start it. A route request from the Studio leaves the API free during that time. The AI planner does not: it blocks its server process until the solver ends.',
+      'The cost is a few milliseconds to start it. The API stays free during that time, and each server process runs at most 4 solvers at once.',
     ],
     basis: 'Reasoning. This repository has no benchmark of a solver inside Node.js.',
   },

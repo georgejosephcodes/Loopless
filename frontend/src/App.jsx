@@ -1,6 +1,6 @@
-import { Component, useState, useCallback, useEffect } from 'react';
+import { Component, lazy, Suspense, useState, useCallback, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Toaster } from 'react-hot-toast';
+import toast, { Toaster } from 'react-hot-toast';
 import {
   ClerkProvider,
   useAuth,
@@ -10,19 +10,33 @@ import {
 } from '@clerk/react';
 import { Compass } from 'lucide-react';
 import Landing from './pages/Landing';
-import Planner from './pages/Planner';
-import Result from './pages/Result';
-import SmartItinerary from './pages/SmartItinerary';
-import MyTrips from './pages/MyTrips';
-import SharedTrip from './pages/SharedTrip';
-import System from './pages/System';
-import Engineering from './pages/Engineering';
 import ProtectedRoute from './components/ProtectedRoute';
 import Splash from './components/Splash';
 import AppBar from './components/AppBar';
 import Logo from './components/Logo';
 import { peekAuthReturnTo, consumeAuthReturnTo } from './lib/authRedirect';
 import './pages/Auth.css';
+
+const Planner = lazy(() => import('./pages/Planner'));
+const Result = lazy(() => import('./pages/Result'));
+const SmartItinerary = lazy(() => import('./pages/SmartItinerary'));
+const MyTrips = lazy(() => import('./pages/MyTrips'));
+const SharedTrip = lazy(() => import('./pages/SharedTrip'));
+const System = lazy(() => import('./pages/System'));
+const Engineering = lazy(() => import('./pages/Engineering'));
+
+const PAGE_TITLES = {
+  plan: 'Trip Planner',
+  result: 'Optimized route',
+  itinerary: 'Itinerary',
+  trips: 'Saved trips',
+  shared: 'Shared trip',
+  system: 'System',
+  engineering: 'Engineering',
+  'sign-in': 'Sign in',
+  'sign-up': 'Sign up',
+};
+const HOME_TITLE = document.title;
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
@@ -86,6 +100,13 @@ class AppErrorBoundary extends Component {
             <button
               type="button"
               className="btn btn-primary"
+              onClick={() => window.location.reload()}
+            >
+              Reload page
+            </button>{' '}
+            <button
+              type="button"
+              className="btn btn-secondary"
               onClick={() => window.location.replace('/')}
             >
               Return home
@@ -175,7 +196,7 @@ function AuthShell({ children }) {
         <section className="auth-story">
           <span className="auth-kicker">
             <Compass size={14} strokeWidth={2} />
-            Precision Route &amp; Itinerary Studio
+            Route &amp; Itinerary Planner
           </span>
           <h1>Turn scattered stops into one shortest road circuit</h1>
           <p>
@@ -208,7 +229,26 @@ function AuthShell({ children }) {
 }
 
 function AppRoutes({ bucketList, setBucketList, activeTrip, setActiveTrip }) {
-  const { state } = useLocation();
+  const { state, pathname } = useLocation();
+  const page = pathname.split('/')[1];
+
+  useEffect(() => {
+    document.title = PAGE_TITLES[page] ? `${PAGE_TITLES[page]} — Loopless` : HOME_TITLE;
+  }, [page]);
+
+  useEffect(() => {
+    const onOffline = () =>
+      toast.error('You are offline. Changes will not save until you reconnect.', { id: 'network', duration: Infinity });
+    const onOnline = () => toast.success('Back online', { id: 'network', duration: 2600 });
+    if (!navigator.onLine) onOffline();
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
+
   const authReturnTarget = state?.from || peekAuthReturnTo() || '/plan';
 
   const restoreStops = useCallback(
@@ -262,6 +302,7 @@ function AppRoutes({ bucketList, setBucketList, activeTrip, setActiveTrip }) {
         }}
       />
 
+      <Suspense fallback={<Splash />}>
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/system" element={<System />} />
@@ -343,6 +384,7 @@ function AppRoutes({ bucketList, setBucketList, activeTrip, setActiveTrip }) {
         <Route path="/shared/:token" element={<SharedTrip />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </>
   );
 }

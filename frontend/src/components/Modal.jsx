@@ -29,6 +29,23 @@ const Modal = ({ title, description, onClose, busy = false, size, children, acti
     }
     const onKey = (e) => {
       if (e.key === 'Escape' && !latest.current.busy) latest.current.requestClose();
+      if (e.key !== 'Tab') return;
+      const focusable = ref.current.querySelectorAll(
+        'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]'
+      );
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      const isOutside = !ref.current.contains(active) || active === ref.current;
+      if (!first) {
+        e.preventDefault();
+      } else if (e.shiftKey && (isOutside || active === first)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (isOutside || active === last)) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => {

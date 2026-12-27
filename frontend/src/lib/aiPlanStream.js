@@ -10,6 +10,9 @@ export async function streamAIPlan(prompt, { onStep, signal, userLocation } = {}
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt, userLocation: userLocation ?? null }),
     signal,
+  }).catch((err) => {
+    if (err.name === 'AbortError') throw err;
+    throw new Error('Could not reach the server. Check your connection and try again.');
   });
 
   if (!res.ok) {
@@ -84,18 +87,26 @@ export async function streamAIPlan(prompt, { onStep, signal, userLocation } = {}
     }
   };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
 
-    let boundary = buffer.indexOf('\n\n');
-    while (boundary !== -1) {
-      const block = buffer.slice(0, boundary);
-      buffer = buffer.slice(boundary + 2);
-      processLineBlock(block);
-      boundary = buffer.indexOf('\n\n');
+      let boundary = buffer.indexOf('\n\n');
+      while (boundary !== -1) {
+        const block = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        processLineBlock(block);
+        boundary = buffer.indexOf('\n\n');
+      }
     }
+  } catch (err) {
+    // An error event ends the plan, so do not leave the connection open.
+    reader.cancel().catch(() => {});
+    // The browser reports a dropped connection as a TypeError with a technical message.
+    if (err instanceof TypeError) throw new Error('Connection lost while planning. Try again.');
+    throw err;
   }
 
   if (buffer.trim()) {

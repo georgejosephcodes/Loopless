@@ -141,6 +141,7 @@ const BucketList = ({
   selectedIdx,
   onSelectStop,
   onAddLocation,
+  onShowOnMap,
   onRemove,
   onClearAll,
   onOptimize,
@@ -223,7 +224,7 @@ const BucketList = ({
       <div className="bucket-top">
         <div className="bucket-head-row">
           <div className="bucket-title-group">
-            <h1 className="dock-title">Route Studio</h1>
+            <h1 className="dock-title">Trip Planner</h1>
             <span className={`bucket-count num${isFull ? ' is-full' : ''}`}>
               {count}/{MAX_STOPS}
             </span>
@@ -239,7 +240,7 @@ const BucketList = ({
           </div>
         </div>
 
-        <SearchBar onAdd={onAddLocation} disabled={isFull} />
+        <SearchBar onAdd={onAddLocation} onShowOnMap={onShowOnMap} disabled={isFull} />
 
         <div className="bucket-controls-row dock-collapsible">
           {setMode && (

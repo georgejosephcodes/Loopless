@@ -26,7 +26,7 @@ const NODES = {
     col: 1,
     row: 0,
     what: 'Shows the map, the stop list, the finished route and the schedule.',
-    why: 'You choose and check the stops here. API keys for places, roads and AI stay on the server.',
+    why: 'You choose and check the stops here. API keys for roads and AI stay on the server.',
     receives: 'Routes, planner progress, schedules and live trip updates',
     produces: 'Stops, trip descriptions and saved trips',
     fails: 'Closing the planner window ends the stream, and the server stops the remaining steps.',
@@ -38,9 +38,9 @@ const NODES = {
     row: 1,
     what: 'Keeps road distances, AI answers and request counts, and passes socket messages between servers.',
     why: 'Repeated routes need no new call to the road service, and limits hold across several API servers.',
-    receives: 'Distances for each pair of stops, schedules, search results and counters',
+    receives: 'Distances for each pair of stops, AI suggestions, search results and counters',
     produces: 'Cached values until their time runs out',
-    fails: 'Every rate-limited request needs Redis, so routing, search and AI calls fail or wait. Your own saved trips still open.',
+    fails: 'Nothing is cached. Routing, search and saved trips keep working, but AI calls get a 503 so that their limit cannot be bypassed.',
     source: ['backend/src/services/cache.service.js', 'backend/src/config/redis.js'],
   },
   limits: {
@@ -51,10 +51,9 @@ const NODES = {
     why: 'Saved trips belong to one owner. Routing and AI calls use services with quotas.',
     receives: 'A Clerk token for trips and chat, or a public request',
     produces: 'A known user, or a request that is within its limit',
-    fails: 'A missing token gets a 401. Too many requests get a 429: the limits are 10 routes and 15 AI calls in 15 minutes.',
+    fails: 'A missing token gets a 401. Too many requests get a 429: the limits are 10 routes and 15 AI calls in 15 minutes for each address.',
     source: [
       'backend/src/middleware/auth.js',
-      'backend/src/middleware/rateLimiter.js',
       'backend/src/middleware/authRateLimiter.js',
     ],
   },
@@ -85,14 +84,14 @@ const NODES = {
     col: 2,
     row: 2,
     what: 'Turns a solved route into arrival and departure times for each day.',
-    why: 'The stop order is already fixed. Gemini only fits it into your daily hours.',
+    why: 'The stop order is already fixed. This part only fits it into your daily hours.',
     receives: 'The ordered stops, drive times, daily hours and time at each stop',
     produces: 'One row for each stop, long drive or overnight stay',
-    fails: 'If Gemini fails or returns rows in the wrong shape, the API answers 503 and nothing is cached.',
-    source: ['backend/src/services/geminiItinerary.service.js'],
+    fails: 'It uses no outside service. Wrong hours, or a trip that needs more than 200 rows, get a 400 with a reason.',
+    source: ['backend/src/services/schedule.service.js'],
   },
-  geoapify: {
-    label: 'Geoapify',
+  photon: {
+    label: 'Photon',
     col: 0,
     row: 3,
     what: 'Turns a place name into coordinates.',
@@ -117,8 +116,8 @@ const NODES = {
     label: 'Gemini',
     col: 2,
     row: 3,
-    what: 'Reads the trip description, suggests places and writes the schedule.',
-    why: 'It is good at language. It does not decide coordinates, distances or stop order.',
+    what: 'Reads the trip description, suggests places and writes a short note for each stop.',
+    why: 'It is good at language. It does not decide coordinates, distances, stop order or times.',
     receives: 'A prompt with the limits it must follow',
     produces: 'JSON that the server checks before use',
     fails: 'A call is stopped after 20 seconds. Text that is not valid JSON is refused.',
@@ -132,7 +131,7 @@ const NODES = {
     why: 'Two pins can look close and still be far apart by road.',
     receives: 'Coordinates for 2 to 16 stops',
     produces: 'Distances in metres, times in seconds and a mark on each estimate',
-    fails: 'A pair with no road result gets an estimate: straight line × 1.3, at 50 km/h. If the whole road service is down, the AI planner estimates every pair, but the Studio’s own route request returns an error.',
+    fails: 'A pair with no road result gets an estimate: straight line × 1.3, at 50 km/h. If the whole road service is down, every pair gets one.',
     source: ['backend/src/services/ors.service.js', 'backend/src/agent/nodes/roadMatrixBuilder.js'],
   },
   ors: {
@@ -154,8 +153,8 @@ const NODES = {
     why: 'It uses the Held-Karp method, which gives the exact best order for the table it receives.',
     receives: 'The distance table, the start and, for one-way trips, the end',
     produces: 'The total distance and the order of the stops',
-    fails: 'It is stopped after 10 seconds. The Studio then shows an error, and the AI planner keeps the original order.',
-    source: ['backend/src/solver/tsp.cpp', 'backend/src/controllers/optimize.controller.js'],
+    fails: 'It is stopped after 10 seconds. The Planner then shows an error, and the AI planner keeps the original order.',
+    source: ['backend/src/solver/tsp.cpp', 'backend/src/services/solver.service.js'],
   },
   line: {
     label: 'Road line',
@@ -165,7 +164,7 @@ const NODES = {
     why: 'The line on the map follows real streets instead of jumping between pins.',
     receives: 'The stops in their solved order',
     produces: 'A list of points along the road',
-    fails: 'If the full line fails, it tries each leg alone. A leg that still fails is drawn as a straight line.',
+    fails: 'If the road service refuses the full line, it tries each leg alone. A leg that fails, or a service that is down, gives straight lines.',
     source: ['backend/src/services/ors.service.js'],
   },
 };
@@ -183,9 +182,8 @@ const EDGES = {
   'sockets-browser': 'M210 30 H260',
   'sockets-redis': 'M120 58 V102',
   'sockets-mongo': 'M30 30 H12 V230 H30',
-  'scheduler-gemini': 'M580 258 V302',
   'agent-gemini': 'M440 330 H490',
-  'agent-geoapify': 'M260 330 H210',
+  'agent-photon': 'M260 330 H210',
   'agent-matrix': 'M350 358 V402',
   'matrix-redis': 'M260 430 H242 V144 H210',
   'matrix-ors': 'M440 430 H490',
@@ -207,14 +205,14 @@ const PATHS = [
   {
     id: 'ai',
     label: 'AI plan',
-    text: 'Gemini suggests names, Geoapify finds them, and the same road table and solver set the order.',
-    edges: [...LIMITED_EDGES, 'handlers-agent', 'agent-gemini', 'agent-geoapify', 'agent-matrix', ...SOLVE_EDGES],
+    text: 'Gemini suggests names, Photon finds them, and the same road table and solver set the order.',
+    edges: [...LIMITED_EDGES, 'handlers-agent', 'agent-gemini', 'agent-photon', 'agent-matrix', ...SOLVE_EDGES],
   },
   {
     id: 'schedule',
     label: 'Schedule',
-    text: 'The solved order goes to Gemini, which adds days and times without moving any stop.',
-    edges: [...LIMITED_EDGES, 'handlers-scheduler', 'scheduler-gemini'],
+    text: 'The server adds days and times to the solved order without moving any stop.',
+    edges: [...LIMITED_EDGES, 'handlers-scheduler'],
   },
   {
     id: 'save',
@@ -360,7 +358,7 @@ function PlaceLife() {
       <p className="docs-note">
         A place from the AI planner must pass a map check before it can join a route. The numbers
         are limits set in the code. To see it happen, describe a trip in the{' '}
-        <Link to="/plan">Studio</Link>.
+        <Link to="/plan">Planner</Link>.
       </p>
 
       <div className="life">

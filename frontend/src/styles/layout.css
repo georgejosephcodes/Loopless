@@ -204,6 +204,7 @@
   overflow: hidden;
   transition:
     transform var(--duration-default) var(--ease-spring),
+    visibility var(--duration-default),
     opacity var(--duration-default) var(--ease-out);
 }
 
@@ -215,6 +216,8 @@
   transform: translateX(-100%);
   opacity: 0;
   pointer-events: none;
+  /* Keeps Tab out of the hidden panel. */
+  visibility: hidden;
 }
 
 .dock-reopen {
@@ -471,6 +474,7 @@
     backdrop-filter: none;
     transform: none !important;
     opacity: 1 !important;
+    visibility: visible !important;
     pointer-events: auto !important;
     transition: height var(--duration-default) var(--ease-spring);
   }

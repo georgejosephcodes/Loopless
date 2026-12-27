@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect, useState, useCallback } from 'react';
+import React, { useMemo, useEffect, useRef, useState, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import toast from 'react-hot-toast';
@@ -16,6 +16,8 @@ import { useApi, errorMessage } from '../lib/api';
 import { buildPathWithDistances, calcTotalDriveSeconds, formatDriveMins } from '../utils/route';
 import { buildGoogleMapsUrl } from '../utils/mapsExport';
 import { TIME_OPTIONS } from '../utils/timeOptions';
+// The schedule dialog uses the visit option styles from here.
+import '../components/ItineraryView.css';
 
 const VISIT_STYLES = {
   quick: { label: 'Quick visit', sublabel: '30 min', minutes: 30 },
@@ -38,6 +40,7 @@ const Result = ({ onRestoreStops, onTripSaved }) => {
   const [showItineraryModal, setShowItineraryModal] = useState(false);
   const [itineraryLoading, setItineraryLoading] = useState(false);
   const [itineraryError, setItineraryError] = useState('');
+  const itineraryAbortRef = useRef(null);
   const [startTime, setStartTime] = useState(state?.settings?.startTime || '09:00');
   const [endTime, setEndTime] = useState(state?.settings?.endTime || '18:00');
   const [visitStyle, setVisitStyle] = useState(
@@ -54,6 +57,9 @@ const Result = ({ onRestoreStops, onTripSaved }) => {
     title: state?.title ?? null,
     isShared: Boolean(state?.isShared),
   });
+
+  // Without this, a late response would pull the user to /itinerary after they left.
+  useEffect(() => () => itineraryAbortRef.current?.abort(), []);
 
   const handleRevokeShare = useCallback(
     async (deleteChat) => {
@@ -97,7 +103,10 @@ const Result = ({ onRestoreStops, onTripSaved }) => {
           ...(Array.isArray(state?.itinerary) && state.itinerary.length ? { itinerary: state.itinerary, settings: state?.settings || {} } : {}),
         },
       })
-      .catch((err) => console.warn('[Result] auto-save optimized snapshot failed:', err));
+      .catch((err) => {
+        console.warn('[Result] auto-save optimized snapshot failed:', err);
+        toast.error('Route was not saved. Press Update to save it.');
+      });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // intentionally run once on mount
 
@@ -175,6 +184,8 @@ const Result = ({ onRestoreStops, onTripSaved }) => {
       return;
     }
 
+    const controller = new AbortController();
+    itineraryAbortRef.current = controller;
     setItineraryLoading(true);
     setItineraryError('');
     try {
@@ -187,7 +198,7 @@ const Result = ({ onRestoreStops, onTripSaved }) => {
         stayMinutes,
         mode,
         ...(stayMinutesByStop ? { stayMinutesByStop } : {}),
-      });
+      }, { signal: controller.signal });
 
       const generated = res.data.itinerary || [];
       if (!generated.length) {
@@ -215,12 +226,9 @@ const Result = ({ onRestoreStops, onTripSaved }) => {
         },
       });
     } catch (err) {
+      if (axios.isCancel(err)) return;
       console.error('Itinerary generation failed:', err.response?.data || err.message);
-      if (err.response?.status === 503 || err.response?.data?.error === 'busy') {
-        setItineraryError('Schedule service is busy right now. Try again in a moment.');
-      } else {
-        setItineraryError(err.response?.data?.error || 'Failed to build schedule. Try again.');
-      }
+      setItineraryError(err.response?.data?.error || 'Failed to build schedule. Try again.');
     } finally {
       setItineraryLoading(false);
     }

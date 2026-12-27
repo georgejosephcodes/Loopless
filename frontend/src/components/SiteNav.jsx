@@ -11,7 +11,7 @@ const SiteNav = () => {
   return (
     <nav className="appbar-nav" aria-label="Primary">
       <NavLink to="/" end className={linkClass}>Home</NavLink>
-      <NavLink to="/plan" className={linkClass}>Studio</NavLink>
+      <NavLink to="/plan" className={linkClass}>Planner</NavLink>
       {isSignedIn && <NavLink to="/trips" className={linkClass}>My trips</NavLink>}
       <NavLink to="/system" className={wideLinkClass}>System</NavLink>
       <NavLink to="/engineering" className={wideLinkClass}>Engineering</NavLink>

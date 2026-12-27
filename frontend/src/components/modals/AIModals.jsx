@@ -128,7 +128,7 @@ export const NaturalPlanModal = ({
               Try another prompt
             </button>
             <button type="button" className="btn btn-secondary" onClick={onApplyStops}>
-              Add to studio
+              Add to planner
             </button>
             <button type="button" className="btn btn-accent" onClick={onApplyAndOptimize}>
               <Route size={15} strokeWidth={1.75} />
@@ -314,6 +314,7 @@ export const AutofillModal = ({
             type="button"
             className={`chip${radius === r ? ' is-active' : ''}`}
             onClick={() => setRadius(r)}
+            aria-pressed={radius === r}
             disabled={loading}
           >
             {r} km
@@ -329,6 +330,7 @@ export const AutofillModal = ({
       </span>
       <input
         type="range"
+        aria-label="Stops to add"
         min="1"
         max={Math.max(1, maxAvailable)}
         value={maxStops}
@@ -347,6 +349,7 @@ export const AutofillModal = ({
             type="button"
             className={`chip${category === c ? ' is-active' : ''}`}
             onClick={() => setCategory(c)}
+            aria-pressed={category === c}
             disabled={loading}
           >
             {c}

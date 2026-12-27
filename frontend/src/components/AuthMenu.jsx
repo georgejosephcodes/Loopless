@@ -62,7 +62,6 @@ const AuthMenu = () => {
         type="button"
         className="avatar"
         onClick={() => setOpen((o) => !o)}
-        aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Account menu"
         title={displayName}
@@ -71,7 +70,7 @@ const AuthMenu = () => {
       </button>
 
       {open && (
-        <div className="menu" role="menu">
+        <div className="menu">
           <div className="menu-head">
             <div className="menu-head-row">
               <div className="menu-head-avatar">
@@ -86,7 +85,6 @@ const AuthMenu = () => {
           <button
             type="button"
             className="menu-item"
-            role="menuitem"
             onClick={() => setAvatarSeed(randomSeed())}
           >
             <Shuffle size={15} strokeWidth={1.75} />
@@ -95,19 +93,17 @@ const AuthMenu = () => {
           <button
             type="button"
             className="menu-item"
-            role="menuitem"
             onClick={() => {
               setOpen(false);
               navigate('/plan');
             }}
           >
             <Compass size={15} strokeWidth={1.75} />
-            <span>Route Studio</span>
+            <span>Trip Planner</span>
           </button>
           <button
             type="button"
             className="menu-item"
-            role="menuitem"
             onClick={() => {
               setOpen(false);
               navigate('/trips');
@@ -119,7 +115,6 @@ const AuthMenu = () => {
           <button
             type="button"
             className="menu-item"
-            role="menuitem"
             onClick={async () => {
               setOpen(false);
               try {

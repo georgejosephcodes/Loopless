@@ -522,14 +522,14 @@ const Landing = () => {
     return () => io.disconnect();
   }, []);
 
-  const launchStudio = (promptText = '') => {
+  const openPlanner = (promptText = '') => {
     const trimmed = promptText.trim();
     navigate('/plan', trimmed ? { state: { initialPrompt: trimmed } } : undefined);
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    launchStudio(tripNote);
+    openPlanner(tripNote);
   };
 
   return (
@@ -543,9 +543,9 @@ const Landing = () => {
           </>
         )}
         right={(
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => launchStudio()}>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => openPlanner()}>
             <Compass size={14} strokeWidth={1.5} />
-            <span>Open Studio</span>
+            <span>Open Planner</span>
           </button>
         )}
       />
@@ -555,6 +555,7 @@ const Landing = () => {
           <div className="landing-grid-bg" aria-hidden="true" />
 
           <div className="landing-inner">
+            <main>
             <section className="landing-hero">
               <div className="landing-copy">
                 <span className="landing-eyebrow hero-stagger hero-stagger-1">
@@ -592,7 +593,7 @@ const Landing = () => {
                       key={q}
                       type="button"
                       className="landing-prompt-chip"
-                      onClick={() => launchStudio(q)}
+                      onClick={() => openPlanner(q)}
                     >
                       {q}
                     </button>
@@ -765,12 +766,13 @@ const Landing = () => {
                 <h2>Ready to map your next trip?</h2>
                 <p>Open the map workbench and plan up to 15 stops in seconds</p>
               </div>
-              <button type="button" className="btn btn-primary btn-lg" onClick={() => launchStudio()}>
+              <button type="button" className="btn btn-primary btn-lg" onClick={() => openPlanner()}>
                 <span>Find shortest path</span>
                 <ArrowRight size={16} strokeWidth={1.5} />
               </button>
             </section>
 
+            </main>
             <SiteFooter />
           </div>
         </div>

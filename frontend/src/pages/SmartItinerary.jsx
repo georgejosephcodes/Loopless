@@ -63,7 +63,10 @@ const SmartItinerary = ({ onTripSaved }) => {
           settings: state?.settings || {},
         },
       })
-      .catch((err) => console.warn('[SmartItinerary] auto-save snapshot failed:', err));
+      .catch((err) => {
+        console.warn('[SmartItinerary] auto-save snapshot failed:', err);
+        toast.error('Schedule was not saved. Press Update to save it.');
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
