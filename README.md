@@ -113,7 +113,16 @@ Compiled automatically with `g++ -O3` on `prestart` / `predev` / `pretest` via `
 ### 3. Vector Maps & Google Maps Export
 
 - **OpenFreeMap + MapLibre GL (`Map.jsx`)**: Dark/light vector map toggle using OpenStreetMap data — no client-side map API key required.
-- **Google Maps export (`mapsExport.js`)**: Builds `https://www.google.com/maps/dir/?api=1` URLs from exact ordered `lat,lng` coordinates in round-trip or one-way mode (subject to Google Maps's 9-waypoint URL limit).
+- **Google Maps export (`mapsExport.js`)**: Builds `https://www.google.com/maps/dir/?api=1` URLs from exact ordered `lat,lng` coordinates in round-trip or one-way mode (plain external navigation link — no Google Maps API key or SDK; subject to Google Maps's 9-waypoint URL limit).
+
+### Key Engineering Decisions
+
+- **Async bounded C++ solver (`MAX_ACTIVE = 4`) over `spawnSync`** — avoids blocking the Node event loop during solves (`27.95 ms` mean at `n = 16`, `10s` timeout, stops on client abort).
+- **Deterministic code scheduler over Gemini** — Gemini miscalculated multi-day durations (e.g., 3 days for a 2-day trip), so `POST /api/itinerary` computes exact timetables in code from solved road durations.
+- **Photon + Haversine grounding over LLM coordinates** — prevents hallucinated places and lat/lngs from reaching routing (`MAX_RETRIES = 3`, rounded `toFixed(4)` deduplication).
+- **Fail-closed `503` on paid AI routes vs. fail-open on free routes** — if Redis goes down, caching skips and free endpoints stay up, while `/api/ai-plan` and `/api/ai-autofill` return `503` so spending limits can never vanish.
+- **`lean()` + compound index `{ owner: 1, updatedAt: -1 }`** — cut `GET /api/trips` (200 trips) median latency from **663 ms → 141 ms** (**76 → 346 req/s**) in local benchmarks.
+- **Single-attempt ORS polyline fallback** — avoids cascading `17` sequential leg timeouts during an ORS outage, degrading to straight segments with an explicit flag.
 
 ---
 
