@@ -29,7 +29,8 @@ dist/
 
 # ─── REFERENCE DOCS (local only) ───
 references/
-docs/
+docs/*
+!docs/diagrams/
 
 # ─── DOCS / SCRATCH ───
 instructions.txt

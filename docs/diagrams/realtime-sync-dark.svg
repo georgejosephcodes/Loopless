@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="960" height="600" viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="realtime-sync-dark-title realtime-sync-dark-desc" id="realtime-sync-dark-root">
+        <title id="realtime-sync-dark-title">Real-Time Auth, Live Sync &amp; Share Revocation</title>
+        <desc id="realtime-sync-dark-desc">Clerk JWT socket handshake, Redis-backed live trip updates, and cross-node share revocation with viewer eviction across five participants.</desc>
+        <defs>
+      <style>#realtime-sync-dark-root { --color-paper: #0D0D0D;
+      --color-paper-2: #141416;
+      --color-ink: #FFFFFF;
+      --color-muted: #B8B8C2;
+      --color-soft: #8B8B96;
+      --color-accent: #00FF85;
+      --color-link: #5EB1FF;
+      --font-sans: 'Geist', system-ui, -apple-system, sans-serif;
+      --font-serif: 'Instrument Serif', Georgia, serif;
+      --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, monospace; }
+      #realtime-sync-dark-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #realtime-sync-dark-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#realtime-sync-dark-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="realtime-sync-dark-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#B8B8C2"/></marker>
+          <marker id="realtime-sync-dark-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#00FF85"/></marker>
+          <marker id="realtime-sync-dark-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5EB1FF"/></marker>
+          <marker id="realtime-sync-dark-arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#B8B8C2" stroke-width="1.2"/></marker>
+        </defs>
+
+        <!-- Background -->
+        <rect width="960" height="600" fill="#0D0D0D"/>
+
+        <!-- ALT Combined Fragment (drawn behind lifelines' bars & messages) -->
+        <rect x="64" y="200" width="832" height="312" rx="4" fill="#ffffff" stroke="#ffffff" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.22"/>
+        <rect x="64" y="200" width="40" height="16" rx="2" fill="#0D0D0D" stroke="#ffffff" stroke-width="1" stroke-opacity="0.22"/>
+        <text x="84" y="211" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" font-weight="500" letter-spacing="0.12em" text-anchor="middle">ALT</text>
+        <text x="116" y="211" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.04em">[owner saves route update]</text>
+
+        <!-- Region divider -->
+        <line x1="72" y1="364" x2="888" y2="364" stroke="#ffffff" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.20"/>
+        <text x="76" y="384" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.04em">[owner revokes share · ?deleteChat=true|false]</text>
+
+        <!-- Lifelines -->
+        <line x1="100" y1="88" x2="100" y2="524" stroke="#ffffff" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.20"/>
+        <line x1="292" y1="88" x2="292" y2="524" stroke="#ffffff" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.20"/>
+        <line x1="484" y1="88" x2="484" y2="524" stroke="#ffffff" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.20"/>
+        <line x1="676" y1="88" x2="676" y2="524" stroke="#ffffff" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.20"/>
+        <line x1="868" y1="88" x2="868" y2="524" stroke="#ffffff" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.20"/>
+
+        <!-- Activation Bars -->
+        <!-- Join interval -->
+        <rect x="288" y="112" width="8" height="68" fill="#ffffff" stroke="#B8B8C2" stroke-width="0.8" fill-opacity="0.08"/>
+        <rect x="480" y="140" width="8" height="24" fill="#ffffff" stroke="#B8B8C2" stroke-width="0.8" fill-opacity="0.08"/>
+        <!-- Live save interval -->
+        <rect x="288" y="244" width="8" height="72" fill="#ffffff" stroke="#B8B8C2" stroke-width="0.8" fill-opacity="0.08"/>
+        <rect x="480" y="272" width="8" height="24" fill="#ffffff" stroke="#B8B8C2" stroke-width="0.8" fill-opacity="0.08"/>
+        <rect x="672" y="304" width="8" height="40" fill="#ffffff" stroke="#B8B8C2" stroke-width="0.8" fill-opacity="0.08"/>
+        <!-- Revoke interval -->
+        <rect x="288" y="400" width="8" height="72" fill="#ffffff" stroke="#B8B8C2" stroke-width="0.8" fill-opacity="0.08"/>
+        <rect x="480" y="428" width="8" height="24" fill="#ffffff" stroke="#B8B8C2" stroke-width="0.8" fill-opacity="0.08"/>
+        <rect x="672" y="460" width="8" height="40" fill="#ffffff" stroke="#B8B8C2" stroke-width="0.8" fill-opacity="0.08"/>
+
+        <!-- Actor Boxes (top row) -->
+        <rect x="40" y="40" width="120" height="48" rx="6" fill="#0D0D0D"/>
+        <rect x="40" y="40" width="120" height="48" rx="6" fill="#8b8b96" stroke="#8B8B96" stroke-width="1" fill-opacity="0.12"/>
+        <text x="100" y="62" fill="#FFFFFF" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600" text-anchor="middle">Owner</text>
+        <text x="100" y="78" fill="#8B8B96" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">SPA · admin</text>
+
+        <rect x="220" y="40" width="144" height="48" rx="6" fill="#0D0D0D"/>
+        <rect x="220" y="40" width="144" height="48" rx="6" fill="#141416" stroke="#FFFFFF" stroke-width="1"/>
+        <text x="292" y="62" fill="#FFFFFF" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600" text-anchor="middle">REST + Socket.io</text>
+        <text x="292" y="78" fill="#8B8B96" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Express 5 · wsAuth</text>
+
+        <rect x="420" y="40" width="128" height="48" rx="6" fill="#0D0D0D"/>
+        <rect x="420" y="40" width="128" height="48" rx="6" fill="#ffffff" stroke="#B8B8C2" stroke-width="1" fill-opacity="0.05"/>
+        <text x="484" y="62" fill="#FFFFFF" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600" text-anchor="middle">MongoDB</text>
+        <text x="484" y="78" fill="#8B8B96" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Trip · ChatMessage</text>
+
+        <rect x="612" y="40" width="128" height="48" rx="6" fill="#0D0D0D"/>
+        <rect x="612" y="40" width="128" height="48" rx="6" fill="#ffffff" stroke="#B8B8C2" stroke-width="1" fill-opacity="0.05"/>
+        <text x="676" y="62" fill="#FFFFFF" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600" text-anchor="middle">Redis Adapter</text>
+        <text x="676" y="78" fill="#8B8B96" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Pub/Sub fan-out</text>
+
+        <rect x="800" y="40" width="136" height="48" rx="6" fill="#0D0D0D"/>
+        <rect x="800" y="40" width="136" height="48" rx="6" fill="#8b8b96" stroke="#8B8B96" stroke-width="1" fill-opacity="0.12"/>
+        <text x="868" y="62" fill="#FFFFFF" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600" text-anchor="middle">Shared Viewer</text>
+        <text x="868" y="78" fill="#8B8B96" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">/shared/:token</text>
+
+        <!-- Messages: Join & Auth Handshake -->
+        <!-- 1. Viewer -> Server: WS connect + JWT -->
+        <line x1="864" y1="116" x2="300" y2="116" stroke="#5EB1FF" stroke-width="1.2" marker-end="url(#realtime-sync-dark-arrow-link)"/>
+        <rect x="524" y="98" width="112" height="14" rx="2" fill="#0D0D0D"/>
+        <text x="580" y="108" fill="#5EB1FF" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">WS + CLERK JWT</text>
+
+        <!-- 2. Server -> Mongo: verify + check ban -->
+        <line x1="296" y1="144" x2="476" y2="144" stroke="#B8B8C2" stroke-width="1.2" marker-end="url(#realtime-sync-dark-arrow)"/>
+        <rect x="336" y="126" width="104" height="14" rx="2" fill="#0D0D0D"/>
+        <text x="388" y="136" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">USER + BAN CHECK</text>
+
+        <!-- 3. Server -> Viewer: room-joined (return) -->
+        <line x1="296" y1="176" x2="860" y2="176" stroke="#B8B8C2" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#realtime-sync-dark-arrow)"/>
+        <rect x="516" y="158" width="128" height="14" rx="2" fill="#0D0D0D"/>
+        <text x="580" y="168" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">ROOM-JOINED (100 MSGS)</text>
+
+        <!-- ALT Region 1: Live trip edit -->
+        <!-- 4. Owner -> Server: PUT /api/trips/:id -->
+        <line x1="100" y1="248" x2="284" y2="248" stroke="#5EB1FF" stroke-width="1.2" marker-end="url(#realtime-sync-dark-arrow-link)"/>
+        <rect x="132" y="230" width="124" height="14" rx="2" fill="#0D0D0D"/>
+        <text x="194" y="240" fill="#5EB1FF" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">PUT /API/TRIPS/:ID</text>
+
+        <!-- 5. Server -> Mongo: trip.save() -->
+        <line x1="296" y1="276" x2="476" y2="276" stroke="#B8B8C2" stroke-width="1.2" marker-end="url(#realtime-sync-dark-arrow)"/>
+        <rect x="348" y="258" width="80" height="14" rx="2" fill="#0D0D0D"/>
+        <text x="388" y="268" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">TRIP.SAVE()</text>
+
+        <!-- 6. Server -> Redis: pub trip:updated (async open) -->
+        <line x1="296" y1="308" x2="668" y2="308" stroke="#B8B8C2" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#realtime-sync-dark-arrow-open)"/>
+        <rect x="424" y="290" width="120" height="14" rx="2" fill="#0D0D0D"/>
+        <text x="484" y="300" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">EMIT TRIP:UPDATED</text>
+
+        <!-- 7. Redis -> Viewer: trip:updated (HEADLINE ACCENT) -->
+        <line x1="680" y1="336" x2="860" y2="336" stroke="#00FF85" stroke-width="1.4" marker-end="url(#realtime-sync-dark-arrow-accent)"/>
+        <rect x="724" y="318" width="96" height="14" rx="2" fill="#0D0D0D"/>
+        <text x="772" y="328" fill="#00FF85" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">TRIP:UPDATED</text>
+
+        <!-- ALT Region 2: Share revocation -->
+        <!-- 8. Owner -> Server: DELETE .../share -->
+        <line x1="100" y1="404" x2="284" y2="404" stroke="#5EB1FF" stroke-width="1.2" marker-end="url(#realtime-sync-dark-arrow-link)"/>
+        <rect x="136" y="386" width="116" height="14" rx="2" fill="#0D0D0D"/>
+        <text x="194" y="396" fill="#5EB1FF" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">DELETE .../SHARE</text>
+
+        <!-- 9. Server -> Mongo: revoke + optional chat delete -->
+        <line x1="296" y1="432" x2="476" y2="432" stroke="#B8B8C2" stroke-width="1.2" marker-end="url(#realtime-sync-dark-arrow)"/>
+        <rect x="328" y="414" width="120" height="14" rx="2" fill="#0D0D0D"/>
+        <text x="388" y="424" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">UNSET TOKEN · CHAT</text>
+
+        <!-- 10. Server -> Redis: broadcast share:revoked + socketsLeave (async open) -->
+        <line x1="296" y1="464" x2="668" y2="464" stroke="#B8B8C2" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#realtime-sync-dark-arrow-open)"/>
+        <rect x="424" y="446" width="120" height="14" rx="2" fill="#0D0D0D"/>
+        <text x="484" y="456" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">EVICT NON-OWNERS</text>
+
+        <!-- 11. Redis -> Viewer: share:revoked + leave room (async open) -->
+        <line x1="680" y1="492" x2="860" y2="492" stroke="#B8B8C2" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#realtime-sync-dark-arrow-open)"/>
+        <rect x="708" y="474" width="128" height="14" rx="2" fill="#0D0D0D"/>
+        <text x="772" y="484" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">SHARE:REVOKED · LEAVE</text>
+
+        <!-- Legend Strip -->
+        <line x1="40" y1="540" x2="920" y2="540" stroke="#ffffff" stroke-width="0.8" stroke-opacity="0.12"/>
+
+        <line x1="40" y1="564" x2="68" y2="564" stroke="#5EB1FF" stroke-width="1.2" marker-end="url(#realtime-sync-dark-arrow-link)"/>
+        <text x="76" y="567" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">AUTH / HTTP CALL</text>
+
+        <line x1="204" y1="564" x2="232" y2="564" stroke="#B8B8C2" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#realtime-sync-dark-arrow)"/>
+        <text x="240" y="567" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">RETURN</text>
+
+        <line x1="308" y1="564" x2="336" y2="564" stroke="#B8B8C2" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#realtime-sync-dark-arrow-open)"/>
+        <text x="344" y="567" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">ASYNC EVENT</text>
+
+        <line x1="440" y1="564" x2="468" y2="564" stroke="#00FF85" stroke-width="1.4" marker-end="url(#realtime-sync-dark-arrow-accent)"/>
+        <text x="476" y="567" fill="#B8B8C2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">LIVE SYNC</text>
+
+        <text x="920" y="567" fill="#8B8B96" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="end">WSAUTH · CHATHANDLER · TRIPS.CONTROLLER</text>
+      </svg>

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Loopless Agent Pipeline (Light)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #F5F6F8;
+      --color-paper-2: #ECEDF2;
+      --color-ink: #0D0D0D;
+      --color-muted: #464652;
+      --color-soft: #595968;
+      --color-accent: #007A3D;
+      --color-link: #0D66CC;
+      --font-sans: 'Geist', system-ui, -apple-system, sans-serif;
+      --font-serif: 'Instrument Serif', Georgia, serif;
+      --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-soft);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">FLOWCHART · POST /API/AI-PLAN · SSE</p>
+    <h1>6-Node Agentic Planning Pipeline</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="agent-pipeline-light-title agent-pipeline-light-desc">
+        <title id="agent-pipeline-light-title">6-Node Agentic Planning Pipeline</title>
+        <desc id="agent-pipeline-light-desc">LangGraph StateGraph streams intent parsing, retry-bounded Gemini discovery and Photon GPS validation, ORS matrix building, C++ TSP solving, and narration over SSE.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#464652"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#007A3D"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0D66CC"/></marker>
+        </defs>
+
+        <!-- Background -->
+        <rect width="960" height="600" fill="#F5F6F8"/>
+
+        <!-- Connectors -->
+        <line x1="176" y1="168" x2="216" y2="168" stroke="#464652" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="388" y1="168" x2="432" y2="168" stroke="#464652" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="628" y1="168" x2="668" y2="168" stroke="#464652" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <path d="M 768,132 V 84 Q 768,76 760,76 H 536 Q 528,76 528,84 V 128" fill="none" stroke="#0D66CC" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-link)"/>
+        <rect x="572" y="68" width="152" height="16" rx="2" fill="#F5F6F8"/>
+        <text x="648" y="79" fill="#0D66CC" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">RETRY ≤ 3 (MISSING STOPS)</text>
+
+        <path d="M 304,204 V 280 Q 304,288 312,288 H 432" fill="none" stroke="#464652" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <rect x="316" y="268" width="96" height="14" rx="2" fill="#F5F6F8"/>
+        <text x="364" y="278" fill="#464652" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">NO CITY / GPS</text>
+
+        <path d="M 736,204 V 280 Q 736,288 728,288 H 628" fill="none" stroke="#464652" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <rect x="636" y="268" width="84" height="14" rx="2" fill="#F5F6F8"/>
+        <text x="678" y="278" fill="#464652" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">&lt;2 STOPS</text>
+
+        <line x1="816" y1="204" x2="816" y2="380" stroke="#007A3D" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <rect x="768" y="280" width="96" height="16" rx="2" fill="#F5F6F8"/>
+        <text x="816" y="291" fill="#007A3D" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="middle">≥2 VALID STOPS</text>
+
+        <line x1="672" y1="420" x2="628" y2="420" stroke="#007A3D" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <line x1="436" y1="420" x2="392" y2="420" stroke="#007A3D" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <line x1="204" y1="420" x2="164" y2="420" stroke="#464652" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Nodes: Row 1 -->
+        <rect x="40" y="136" width="136" height="64" rx="20" fill="#F5F6F8"/>
+        <rect x="40" y="136" width="136" height="64" rx="20" fill="rgba(89,89,104,0.08)" stroke="#595968" stroke-width="1"/>
+        <text x="108" y="164" fill="#0D0D0D" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600" text-anchor="middle">Prompt + GPS</text>
+        <text x="108" y="182" fill="#595968" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">≤ 500 chars</text>
+
+        <rect x="220" y="132" width="168" height="72" rx="6" fill="#F5F6F8"/>
+        <rect x="220" y="132" width="168" height="72" rx="6" fill="#FFFFFF" stroke="#0D0D0D" stroke-width="1"/>
+        <rect x="232" y="144" width="44" height="14" rx="2" fill="rgba(13,13,13,0.06)" stroke="rgba(13,13,13,0.22)" stroke-width="0.8"/>
+        <text x="254" y="154" fill="#464652" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" font-weight="500" letter-spacing="0.1em" text-anchor="middle">STEP 1</text>
+        <text x="232" y="176" fill="#0D0D0D" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600">intentParser</text>
+        <text x="232" y="192" fill="#595968" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">city · radius · stops</text>
+
+        <rect x="436" y="132" width="192" height="72" rx="6" fill="#F5F6F8"/>
+        <rect x="436" y="132" width="192" height="72" rx="6" fill="#FFFFFF" stroke="#0D0D0D" stroke-width="1"/>
+        <rect x="448" y="144" width="44" height="14" rx="2" fill="rgba(13,13,13,0.06)" stroke="rgba(13,13,13,0.22)" stroke-width="0.8"/>
+        <text x="470" y="154" fill="#464652" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" font-weight="500" letter-spacing="0.1em" text-anchor="middle">STEP 2</text>
+        <text x="448" y="176" fill="#0D0D0D" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600">candidateDiscovery</text>
+        <text x="448" y="192" fill="#595968" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">Gemini POI suggestions</text>
+
+        <rect x="672" y="132" width="208" height="72" rx="6" fill="#F5F6F8"/>
+        <rect x="672" y="132" width="208" height="72" rx="6" fill="rgba(0,122,61,0.08)" stroke="#007A3D" stroke-width="1.2"/>
+        <rect x="684" y="144" width="44" height="14" rx="2" fill="rgba(0,122,61,0.12)" stroke="rgba(0,122,61,0.45)" stroke-width="0.8"/>
+        <text x="706" y="154" fill="#007A3D" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" font-weight="500" letter-spacing="0.1em" text-anchor="middle">STEP 3</text>
+        <text x="684" y="176" fill="#0D0D0D" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600">geospatialValidator</text>
+        <text x="684" y="192" fill="#464652" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">Photon · Haversine · dedup</text>
+
+        <!-- Shared Error Oval -->
+        <rect x="436" y="260" width="188" height="56" rx="20" fill="#F5F6F8"/>
+        <rect x="436" y="260" width="188" height="56" rx="20" fill="rgba(13,13,13,0.03)" stroke="rgba(13,13,13,0.32)" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="530" y="284" fill="#0D0D0D" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600" text-anchor="middle">SSE Error</text>
+        <text x="530" y="302" fill="#595968" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">step 0 · stream closes</text>
+
+        <!-- Nodes: Row 2 -->
+        <rect x="672" y="384" width="208" height="72" rx="6" fill="#F5F6F8"/>
+        <rect x="672" y="384" width="208" height="72" rx="6" fill="#FFFFFF" stroke="#0D0D0D" stroke-width="1"/>
+        <rect x="684" y="396" width="44" height="14" rx="2" fill="rgba(13,13,13,0.06)" stroke="rgba(13,13,13,0.22)" stroke-width="0.8"/>
+        <text x="706" y="406" fill="#464652" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" font-weight="500" letter-spacing="0.1em" text-anchor="middle">STEP 4</text>
+        <text x="684" y="428" fill="#0D0D0D" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600">roadMatrixBuilder</text>
+        <text x="684" y="444" fill="#595968" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">ORS N×N · 1.3× fallback</text>
+
+        <rect x="436" y="384" width="188" height="72" rx="6" fill="#F5F6F8"/>
+        <rect x="436" y="384" width="188" height="72" rx="6" fill="rgba(0,122,61,0.08)" stroke="#007A3D" stroke-width="1.2"/>
+        <rect x="448" y="396" width="44" height="14" rx="2" fill="rgba(0,122,61,0.12)" stroke="rgba(0,122,61,0.45)" stroke-width="0.8"/>
+        <text x="470" y="406" fill="#007A3D" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" font-weight="500" letter-spacing="0.1em" text-anchor="middle">STEP 5</text>
+        <text x="448" y="428" fill="#0D0D0D" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600">tspSolver</text>
+        <text x="448" y="444" fill="#464652" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">C++ Held-Karp · exact</text>
+
+        <rect x="204" y="384" width="184" height="72" rx="6" fill="#F5F6F8"/>
+        <rect x="204" y="384" width="184" height="72" rx="6" fill="#FFFFFF" stroke="#0D0D0D" stroke-width="1"/>
+        <rect x="216" y="396" width="44" height="14" rx="2" fill="rgba(13,13,13,0.06)" stroke="rgba(13,13,13,0.22)" stroke-width="0.8"/>
+        <text x="238" y="406" fill="#464652" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" font-weight="500" letter-spacing="0.1em" text-anchor="middle">STEP 6</text>
+        <text x="216" y="428" fill="#0D0D0D" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600">itineraryNarrator</text>
+        <text x="216" y="444" fill="#595968" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">Blurbs + ORS polyline</text>
+
+        <rect x="40" y="388" width="120" height="64" rx="20" fill="#F5F6F8"/>
+        <rect x="40" y="388" width="120" height="64" rx="20" fill="rgba(89,89,104,0.08)" stroke="#0D0D0D" stroke-width="1"/>
+        <text x="100" y="416" fill="#0D0D0D" font-size="12" font-family="'Geist', system-ui, sans-serif" font-weight="600" text-anchor="middle">SSE Done</text>
+        <text x="100" y="434" fill="#595968" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">step 99 · route</text>
+
+        <!-- Legend Strip -->
+        <line x1="40" y1="532" x2="920" y2="532" stroke="rgba(13,13,13,0.12)" stroke-width="0.8"/>
+        <rect x="40" y="548" width="16" height="12" rx="6" fill="rgba(89,89,104,0.08)" stroke="#595968" stroke-width="1"/>
+        <text x="64" y="557" fill="#464652" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">START / END</text>
+
+        <rect x="180" y="548" width="16" height="12" rx="3" fill="#FFFFFF" stroke="#0D0D0D" stroke-width="1"/>
+        <text x="204" y="557" fill="#464652" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">GRAPH NODE</text>
+
+        <rect x="316" y="548" width="16" height="12" rx="3" fill="rgba(0,122,61,0.08)" stroke="#007A3D" stroke-width="1.2"/>
+        <text x="340" y="557" fill="#464652" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">KEY GUARANTEE</text>
+
+        <line x1="472" y1="554" x2="500" y2="554" stroke="#0D66CC" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-link)"/>
+        <text x="508" y="557" fill="#464652" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">RETRY EDGE</text>
+
+        <line x1="612" y1="554" x2="640" y2="554" stroke="#464652" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <text x="648" y="557" fill="#464652" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">ERROR EXIT</text>
+
+        <text x="920" y="557" fill="#595968" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em" text-anchor="end">BACKEND/SRC/AGENT/GRAPH.JS</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
+
